@@ -167,10 +167,9 @@ semantic palette mappings."
      (rainbow-7 azure)
      (rainbow-8 moss))
    modus-themes-vivendi-palette)
-  "The `modus-vivendi-matrix' palette: `modus-themes-vivendi-palette'
-with its entries overridden in place to favor Matrix-style greens.
-To customize the theme, use `modus-vivendi-matrix-palette-overrides'
-or `modus-vivendi-matrix-palette-user' instead.")
+  "The `modus-vivendi-matrix' palette.
+To customize the theme, use `modus-vivendi-matrix-palette-overrides' or
+`modus-vivendi-matrix-palette-user' instead.")
 
 (defcustom modus-vivendi-matrix-palette-overrides
   '((fg-heading-0 fern)
