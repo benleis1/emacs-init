@@ -115,8 +115,9 @@
 ;; ## Desktop integration
 ;;
 ;; Views, their window layouts and the frame's selected view are saved with `desktop-save` and
-;; rebuilt by `desktop-read`.  With `tab-plus-desktop-save-views-only` (the default) buffers that
-;; never joined a view are left out of the desktop file.  ghostel terminals are restored too;
+;; rebuilt by `desktop-read`, as is the filter group (Project, Files, ...) each window had
+;; selected.  With `tab-plus-desktop-save-views-only` (the default) buffers that never joined a
+;; view are left out of the desktop file.  ghostel terminals are restored too;
 ;; run `M-x tab-plus-repin-buffer' in a terminal (or set `tab-plus-pinned-project` from code) to
 ;; keep it in its project group after you `cd'; see "Pinning a buffer to a project" below.
 ;;
@@ -1881,7 +1882,11 @@ Lists frames, windows, views and every tracked buffer with the groups it is
     ;; and the context-menu shift commands look like they did nothing.
     (tab-line-tabs-buffer-group-sort-function . nil)
     ;; Same list function as the one overridden in basic mode
-    (tab-line-tabs-buffer-list-function . tab-plus--get-filtered-buffer-list)))
+    (tab-line-tabs-buffer-list-function . tab-plus--get-filtered-buffer-list)
+    ;; Make each window's selected filter group survive `window-state-get'/desktop save.
+    (window-persistent-parameters
+     . ,(cons '(tab-line-group . writable)
+              (assq-delete-all 'tab-line-group (copy-sequence window-persistent-parameters))))))
 
 (defun -enable ()
   "Install the `tab-plus-mode' settings, hooks, advice and key binding."
