@@ -34,6 +34,8 @@
 (declare-function speedbar-expand-line "speedbar")
 (declare-function speedbar-find-selected-file "speedbar")
 (declare-function speedbar-frame-or-window "speedbar")
+(defvar speedbar-easymenu-definition-special)
+(defvar context-menu-functions)
 (declare-function speedbar-item-info "speedbar")
 (declare-function speedbar-line-file "speedbar")
 (declare-function speedbar-mode "speedbar")
@@ -160,6 +162,56 @@ The optional window is ignored; `my-modeline' passes one on a mode-line click."
                         (file-attribute-size attr)
                         item
                         (if state (format "  [vc: %s]" state) ""))))))
+
+;; Context-menu entries to put the item's name or path on the kill ring.
+(defun my-speedbar-copy-name ()
+  "Copy the file or directory name on the current line to the kill ring."
+  (interactive)
+  (let ((item (speedbar-line-file)))
+    (unless item (user-error "No file or directory on this line"))
+    (let ((name (file-name-nondirectory (directory-file-name item))))
+      (kill-new name)
+      (message "Copied: %s" name))))
+
+(defun my-speedbar-copy-path ()
+  "Copy the full path of the file or directory on the current line."
+  (interactive)
+  (let ((item (speedbar-line-file)))
+    (unless item (user-error "No file or directory on this line"))
+    (let ((path (directory-file-name item)))
+      (kill-new path)
+      (message "Copied: %s" path))))
+
+;; `context-menu-mode' grabs `down-mouse-3' ahead of speedbar's own popup, so the copy entries
+;; are also added through `context-menu-functions'.
+(defun my-speedbar-context-menu (menu click)
+  "Add copy name / path entries to MENU for a CLICK on a speedbar file line.
+Also drops the \"Send to...\" entry."
+  (when-let* ((window (posn-window (event-start click)))
+              ((window-live-p window))
+              (pos (posn-point (event-start click))))
+    (with-current-buffer (window-buffer window)
+      (when (derived-mode-p 'speedbar-mode)
+        (define-key menu [send] nil)
+        (define-key menu [separator-send] nil))
+      (when-let* (((derived-mode-p 'speedbar-mode))
+                  (item (save-excursion (goto-char pos) (speedbar-line-file))))
+        (define-key-after menu [my-speedbar-separator] '(menu-item "--"))
+        (define-key-after menu [my-speedbar-copy-name]
+          `(menu-item "Copy Name"
+                      ,(lambda ()
+                         (interactive)
+                         (kill-new (file-name-nondirectory (directory-file-name item)))
+                         (message "Copied: %s" (car kill-ring)))
+                      :help "Copy the file or directory name"))
+        (define-key-after menu [my-speedbar-copy-path]
+          `(menu-item "Copy Full Path"
+                      ,(lambda ()
+                         (interactive)
+                         (kill-new (directory-file-name item))
+                         (message "Copied: %s" (car kill-ring)))
+                      :help "Copy the full path")))))
+  menu)
 
 ;; Replace the folder and file XPM images with nerd-icons glyphs
 (defface my-speedbar-dir-icon '((t :inherit dired-directory))
@@ -671,6 +723,14 @@ ORIG returns (INSERT-FN) with no entries when the imenu result was empty."
   (add-hook 'after-save-hook #'my-speedbar--colorize-after-save)
 
   (define-key speedbar-mode-map "P" #'my-speedbar-project-view)
+  (add-hook 'context-menu-functions #'my-speedbar-context-menu 60)
+  (setq speedbar-easymenu-definition-special
+        (append speedbar-easymenu-definition-special
+                (list "----"
+                      ["Copy Name" my-speedbar-copy-name
+                       (save-excursion (beginning-of-line) (looking-at "[0-9]+: *[[<]"))]
+                      ["Copy Full Path" my-speedbar-copy-path
+                       (save-excursion (beginning-of-line) (looking-at "[0-9]+: *[[<]"))])))
   ;; `o' only acts in the project view; elsewhere it stays unbound.
   (define-key speedbar-mode-map "o"
               '(menu-item "" my-speedbar-sync-to-last-window
