@@ -361,16 +361,28 @@ a small modified/read-only indicator. Shared by the full mode-line's
 buffer-info segment and the dedicated-window reduced one."
   (concat (my-modeline--buffer-icon) " " (my-modeline--buffer-state-icon) " "))
 
+(defun my-modeline--buffer-name-spec ()
+  "Mode-line spec for the buffer name, minimum 12 columns wide.
+Ghostel buffers drop their \"*ghostel: \" decoration (keeping any <N>
+suffix), matching the tab names."
+  (if (and (derived-mode-p 'ghostel-mode)
+           (string-match "\\`\\*ghostel: \\(.*\\)\\*\\(<[0-9]+>\\)?\\'" (buffer-name)))
+      (let ((name (string-replace
+                   "\u2003" " "
+                   (concat (match-string 1 (buffer-name)) (match-string 2 (buffer-name))))))
+        (string-pad (string-replace "%" "%%" name) 12))
+    "%12b"))
+
 (defun my-modeline--buffer-id ()
   "Buffer name, styled like the stock `mode-line-buffer-identification'.
 Rebuilt fresh on every call so the help text is accurate"
   (if (my-modeline--dedicated-window-p)
-      (propertize "%12b"
+      (propertize (my-modeline--buffer-name-spec)
                   'face 'mode-line-buffer-id
                   'help-echo "mouse-1: close the window"
                   'mouse-face 'my-modeline-dedicated-highlight
                   'local-map my-modeline-dedicated-window-map)
-    (propertize "%12b"
+    (propertize (my-modeline--buffer-name-spec)
                 'face 'mode-line-buffer-id
                 'help-echo
                 '(format "%s\nmouse-1: Previous buffer\nmouse-3: Next buffer"
@@ -1021,49 +1033,35 @@ LABEL that bring their own `local-map' keep it."
     my-modeline-segment-position
     my-modeline-segment-ghostel-busy
     my-modeline-segment-cpu
-    my-modeline-segment-vcs)
+    my-modeline-segment-vcs
+    my-modeline-segment-zoom
+    tab-plus-view-segment)
   "All the segment functions rendered on the RHS of the modeline.
 
   Each is separated by a space (see
 				`my-modeline--eval-segments''s SEPARATOR argument) so e.g. the flymake
-  counter never ends up glued directly to the VCS branch name. See
-  `my-modeline-anchored-right-segments' for segments that should instead
-  hug the window's right edge.")
-
-(defvar my-modeline-anchored-right-segments
-  '(tab-plus-view-segment my-modeline-segment-zoom)
-  "Segment definitions for the right-justified sections.
-These are separated from `my-modeline-right-segments' by however much space
-remains, and from each other by a couple of spaces, rather than run
-together with everything else.")
+  counter never ends up glued directly to the VCS branch name.")
 
 (defun my-modeline--eval-segments (segments &optional separator)
-  "Concatenate the non-nil results of calling each of SEGMENTS, joined by
-SEPARATOR (default: none)."
+  "Evaluate the modeline SEGMENTS into a resolved string.
+There is an optional SEPARATOR (default: none)."
   (let ((results (delq nil (mapcar #'funcall segments))))
     (if separator (mapconcat #'identity results separator) (apply #'concat results))))
 
-(defvar my-modeline-right-gap " "
-  "Fixed spacing kept between `my-modeline-right-segments' and
-`my-modeline-anchored-right-segments' in `my-modeline--render', on top of
-  whatever space `my-modeline--right-align' leaves -- so e.g. the major
-  mode name and the tab-plus view never end up touching just because the rest
-  of the line happened to fill the window exactly.")
-
 (defcustom my-modeline-box-line-width 4
-  "`:line-width' used by `my-modeline--sync-frame-box' to pad out the
-whole mode-line. The box is always drawn in its own background color, so
-  this only ever adds height/seamless padding, never a visible border."
+  "Line width used by to pad out the whole mode-line.
+The box is always drawn in its own background color, so this only ever
+adds height/seamless padding, never a visible border."
   :type 'integer
   :group 'my-modeline)
 
 (defun my-modeline--sync-frame-box ()
-  "Give `mode-line' (and `mode-line-active', where it exists) and
-`mode-line-inactive' a box `my-modeline-box-line-width' wide, each in its
-  own `:background' -- so the box is invisible as a border and just adds
-  padding/height, seamlessly, to both the active and inactive mode-line.
-  Recomputed on every render, like every other theme-dependent bit in this
-  file (see the file commentary), so a theme switch can't leave it stale."
+  "Create a box `my-modeline-box' around the modeline.
+The box is invisible as a border and just adds padding/height,
+seamlessly, to both the active and inactive mode-line. Recomputed on
+every render, like every other theme-dependent bit in this file so a
+theme switch can't leave it stale."
+
   (dolist (face (if (facep 'mode-line-active)
                     '(mode-line mode-line-active mode-line-inactive)
                   '(mode-line mode-line-inactive)))
@@ -1075,27 +1073,16 @@ whole mode-line. The box is always drawn in its own background color, so
                         (face-attribute 'mode-line-highlight attr nil t))))
 
 (defun my-modeline--render ()
-  "The full mode-line, or, in a dedicated window (see
-`my-modeline-dedicated-window-modes'), the reduced one from
-  `my-modeline--dedicated-render'.
-
-  The right side has two zones, `my-modeline-right-segments' followed by
-  `my-modeline-right-gap' and `my-modeline-anchored-right-segments', all
-  right-aligned as a single run via `my-modeline--right-align'.
-  `my-modeline-right-margin' keeps the very last character from rendering
-  flush against the true edge."
+  "Render the modeline."
   (my-modeline--sync-frame-box)
   (if (my-modeline--dedicated-window-p)
       (my-modeline--dedicated-render)
     (let* ((left (my-modeline--eval-segments my-modeline-left-segments))
-           (general (my-modeline--eval-segments my-modeline-right-segments " "))
-           (anchored (my-modeline--eval-segments my-modeline-anchored-right-segments "  ")))
+           (right (my-modeline--eval-segments my-modeline-right-segments " ")))
       (concat left
               (my-modeline--right-align
-               (concat general my-modeline-right-gap anchored my-modeline-right-margin))
-              general
-              my-modeline-right-gap
-              anchored
+               (concat right my-modeline-right-margin))
+              right
               my-modeline-right-margin))))
 
 (defvar my-modeline-format
@@ -1119,7 +1106,7 @@ Assign this to `mode-line-format' (see `my-modeline-mode') or
 (defvar tab-plus-mode-line-view-collapsed nil
   "When non-nil, `tab-plus-view-segment' shows only its icon.
 The view name stays in the help-echo tooltip. Toggled by right clicking on
-the segment.")
+  the segment.")
 
 (defun tab-plus-mode-line-view-toggle-collapsed ()
   "Toggle whether `tab-plus-view-segment' shows the view name inline."
@@ -1138,12 +1125,14 @@ Right click toggles `tab-plus-mode-line-view-collapsed'."
     (let ((icon (my-modeline-icon-safe #'nerd-icons-mdicon "nf-md-desktop_classic"
 				       :face 'mode-line-emphasis))
           (name (tab-plus-view-name (tab-plus-get-current-view))))
-      (propertize (concat (or icon "")
-                          (and (not tab-plus-mode-line-view-collapsed) (concat " " name)))
-                  'help-echo (format "Tab view: %s\nmouse-1: next view\nmouse-3: toggle collapsed view"
-                                     name)
-                  'mouse-face 'mode-line-highlight
-                  'local-map tab-plus-mode-line-view-map))))
+      (let ((text (propertize (concat (or icon "")
+                                      (and (not tab-plus-mode-line-view-collapsed) (concat " " name)))
+                              'help-echo (format "Tab view: %s\nmouse-1: next view\nmouse-3: toggle collapsed view"
+                                                 name)
+                              'mouse-face 'mode-line-highlight
+                              'local-map tab-plus-mode-line-view-map)))
+        (add-face-text-property 0 (length text) (my-modeline--position-face) t text)
+        text))))
 
 (defun my-flymake-toggle-buffer-diagnostics (event)
   "Toggle the flymake diagnostics list for the buffer clicked in EVENT.
@@ -1173,9 +1162,10 @@ Close the list if it is already visible, otherwise show it with
   "Pill face for the flymake note/info count.")
 
 (defun my-flymake--refresh-pill-faces (&rest _)
-  "Pull the flymake pill faces' colors from the active modus palette's
-`err'/`warning'/`info' slots as backgrounds, with text in `bg-main' for
-  contrast. A no-op when modus-themes isn't loaded."
+  "Refresh all of the flymake pill faces.
+Pull the colors from the active modus palette's `err'/`warning'/`info'
+slots as backgrounds, with text in `bg-main' for contrast. A no-op when
+modus-themes isn't loaded."
   (when (fboundp 'modus-themes-get-color-value)
     (let ((fg (modus-themes-get-color-value 'bg-main t)))
       (dolist (spec '((my-flymake-pill-error . err)
@@ -1206,9 +1196,9 @@ Every interpolated string is XML-escaped."
 Reusing the same image object also lets Emacs's image cache hit.")
 
 (defun my-flymake--pill-svg (text face)
-  "An SVG image of TEXT in a fully rounded pill colored from FACE, or nil
-when this Emacs can't display SVG. Images are cached per text, colors,
-  font and height."
+  "An SVG image of TEXT in a fully rounded pill colored from FACE.
+Can be nil when this Emacs can't display SVG. Images are cached per
+  text, colors, font and height."
   (when (and (display-graphic-p) (image-type-available-p 'svg))
     (let* ((h (frame-char-height))
            (bg (face-attribute face :background nil t))
@@ -1251,14 +1241,11 @@ The emoji carries CHUNK's mouse properties (keymap, help-echo, ...), so
 
 (defun my-flymake--pillify (counters)
   "Return COUNTERS with each flymake count drawn as a colored pill.
-Runs tagged with a `flymake--diagnostic-type' property (see
-							  `flymake--mode-line-counter-1') get a pill face by type -- red for
-  errors, yellow for warnings, green for notes -- drawn by `my-flymake--pill'.
-  Flymake's surrounding "[" and "]" are dropped, and a space is added at
-  each end (so the position segment's background, applied by
-	       `my-flymake-segment', shows around the pills); other text is untouched.
-  When `my-modeline-flymake-pills' is nil the counts stay plain text, each
+Runs tagged with a `flymake--diagnostic-type' property get a pill face
+  by type: red for errors, yellow for warnings, green for notes. When
+  `my-modeline-flymake-pills' is nil the counts stay plain text, each
   led by an error/warning/note emoji (see `my-flymake--icon-chunk')."
+
   (let ((pos 0) (len (length counters)) (out nil) (pilled nil))
     (while (< pos len)
       (let* ((type (get-text-property pos 'flymake--diagnostic-type counters))
@@ -1291,21 +1278,21 @@ Runs tagged with a `flymake--diagnostic-type' property (see
         (concat " " (apply #'concat (nreverse out)) " ")
       (apply #'concat (nreverse out)))))
 
-(defun my-flymake--add-background (s)
-  "Return S with the position segment's face added behind everything in it,
-without overriding any face S already carries."
-  (add-face-text-property 0 (length s) (my-modeline--position-face) t s)
-  s)
+(defun my-flymake--add-background (segment)
+  "Return SEGMENT with the position face added behind everything in it.
+Done without overriding any face SEGMENT already carries."
+
+  (add-face-text-property 0 (length segment) (my-modeline--position-face) t segment)
+  segment)
 
 (defun my-flymake-segment ()
   "Flymake's error/warning/note counter, shown when `flymake-mode' is on.
 When `my-modeline-flymake-pills' is non-nil, each count is drawn as a
   colored pill (see `my-flymake--pillify') on the position segment's
-  background.
-  Click (mouse-1) anywhere in the segment to toggle flymake's diagnostics
-  list for the buffer, even when it's currently empty.
-  While a backend is still running and hasn't reported yet, a ⟳ glyph is
-  shown after the counters and the tooltip also says \"flymake is running\"."
+  background. Right click anywhere in the segment to toggle flymake's
+  diagnostics list for the buffer, even when it's currently empty. While
+  a backend is still running and hasn't reported yet, a ⟳ glyph is shown
+  after the counters1 and the tooltip also says \"flymake is running\"."
   (when (bound-and-true-p flymake-mode)
     (let* ((counters (my-flymake--pillify
                       (format-mode-line flymake-mode-line-counters)))
@@ -1354,8 +1341,8 @@ Bound to `mouse-1' on the magnifying-glass icon via
   (force-mode-line-update))
 
 (defun my-modeline-zoom-show-icon ()
-  "Switch `my-modeline-segment-zoom' back to its magnifying-glass-icon
-display. Bound to `mouse-3' on the slider via `my-modeline-zoom-map'."
+  "Switch the zoom segment back to its magnifying-glass-icon display.
+Bound to `mouse-3' on the slider via `my-modeline-zoom-map'."
   (interactive)
   (setq my-modeline-zoom-slider-active nil)
   (force-mode-line-update))
