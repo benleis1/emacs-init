@@ -19,6 +19,7 @@
 ;; * RET/SPC activates the selected item.
 ;; * ESC/C-g backs out one level.
 ;; * A letter jumps to the next item starting with it.
+;; * \ reads a menu entry from the minibuffer with completion and moves to it.
 ;;
 ;; Mouse:
 ;; * Hover highlights an item and opens its submenu.
@@ -27,6 +28,7 @@
 ;; * Hover is polled from `mouse-absolute-pixel-position' rather than relying on motion events
 ;;   reaching child frames.
 
+;; ![](../images/turbo-menus.png)
 
 ;;; Code:
 
@@ -132,6 +134,7 @@ The `mode-line-active' face is preferred, then the Modus palette entries."
 ;;; Keymap -> items
 
 (defun turbo-menus--eval (form)
+  "Wrapped eval for FORM that prints an error if something fails."
   (condition-case nil (eval form t) (error nil)))
 
 (defun turbo-menus--explicit-keys (keys)
@@ -591,6 +594,51 @@ Open a submenu, or return (run EVENT . COMMAND)."
              (turbo-menus--set-index level i)
              (cl-return))))
 
+(defun turbo-menus--collect (items path trail depth)
+  "Return (LABEL . PATH) for every selectable leaf under ITEMS.
+LABEL is the TRAIL of parent labels joined with \" > \" and PATH is the
+list of item indices leading to the leaf."
+  (cl-loop for item in items
+           for i from 0
+           for label = (plist-get item :label)
+           append (cond
+                   ((not (turbo-menus--selectable-p item)) nil)
+                   ((plist-get item :submenu)
+                    (and (< depth 6)
+                         (turbo-menus--collect (turbo-menus--submenu-items item)
+                                               (append path (list i))
+                                               (append trail (list label))
+                                               (1+ depth))))
+                   (t (list (cons (string-join (append trail (list label)) " > ")
+                                  (append path (list i))))))))
+
+(defun turbo-menus--goto-path (path)
+  "Open the menus along PATH and select its last item."
+  (turbo-menus--bar-select (car path))
+  (cl-loop for (i . rest) on (cdr path)
+           for level = (turbo-menus--current)
+           do (turbo-menus--set-index level i)
+           when rest do (turbo-menus--open-submenu level i)))
+
+(defun turbo-menus--search ()
+  "Read a menu entry from the minibuffer and move the selection to it."
+  (let* ((bar-idx (turbo-menus--level-index turbo-menus--bar))
+         (cands (turbo-menus--collect (turbo-menus--level-items turbo-menus--bar) nil nil 0))
+         (table (lambda (str pred action)
+                  (if (eq action 'metadata)
+                      '(metadata (display-sort-function . identity)
+                                 (cycle-sort-function . identity))
+                    (complete-with-action action cands str pred))))
+         (choice (progn
+                   (mapc #'turbo-menus--delete-level turbo-menus--stack)
+                   (setq turbo-menus--stack nil)
+                   (condition-case nil
+                       (completing-read "Menu: " table nil t)
+                     (quit nil)))))
+    (if-let* ((path (cdr (assoc choice cands))))
+        (turbo-menus--goto-path path)
+      (turbo-menus--bar-select bar-idx t))))
+
 (defun turbo-menus--key (ev)
   (let* ((level (turbo-menus--current))
          (idx (and level (turbo-menus--level-index level)))
@@ -611,6 +659,7 @@ Open a submenu, or return (run EVENT . COMMAND)."
       nil)
      ((or (memq ev '(return)) (eq ev ?\r) (eq ev ?\s))
       (and idx (turbo-menus--activate level idx)))
+     ((eq ev ?\\) (turbo-menus--search) nil)
      ((and (characterp ev) (> ev 32) (< ev 127)) (turbo-menus--jump ev) nil))))
 
 (defun turbo-menus--release ()
