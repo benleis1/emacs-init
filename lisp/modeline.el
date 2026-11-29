@@ -1356,57 +1356,50 @@ Bound to `mouse-3' on the slider via `my-modeline-zoom-map'."
 ;; `mouse-3' (see `my-modeline-zoom-show-icon').
 
 (defconst my-modeline-zoom-min -6
-  "Lower bound of the zoom slider in `my-modeline-segment-zoom', in
-`text-scale-mode-amount' units. Purely a UI limit on the slider's own
-  range -- `text-scale-mode-amount' itself has no hard bound in stock
-  Emacs, so a value set by other means (e.g. `text-scale-increase' well
-					     past this) still displays, just clamped to the near end of the track
-  \(see `my-modeline--zoom-frac'), and dragging back onto the track from
-there re-takes control normally.")
+  "Lower bound for the zoom slider.
+Purely a UI limit on the slider's own range.  So a value set by other
+means (e.g. `text-scale-increase' well past this) still displays, just
+clamped to the near end of the track.")
 
 (defconst my-modeline-zoom-max 5
-  "Upper bound of the zoom slider in `my-modeline-segment-zoom'. See
-`my-modeline-zoom-min'.")
+  "Upper UI bound for the zoom slider.
+See `my-modeline-zoom-min'.")
 
 (defconst my-modeline-zoom-track-width 50
-  "Pixel width of the zoom slider's track in `my-modeline-segment-zoom',
-excluding the thumb.")
+  "Pixel width of the zoom slider's track excluding the thumb.")
 
 (defconst my-modeline-zoom-thumb-width 6
   "Pixel width of the zoom slider's thumb in `my-modeline-segment-zoom'.")
 
 (defface my-modeline-zoom-track-face
   '((t :inherit my-modeline-position-face))
-  "Background face for the left/right track portions of the zoom slider
-in `my-modeline-segment-zoom'. Inheriting `my-modeline-position-face'
-gives the track the same \"emphasis\" background `my-modeline-segment-position'
-already uses elsewhere in this mode-line, so it stands out against the
-thumb (see `my-modeline-zoom-thumb-face'). Its `:box' color is
-overridden explicitly by `my-modeline--sync-zoom-faces' to the plain,
-regular mode-line background, so the padding above/below reads as
-ordinary box padding rather than a border in this face's own, different,
-background.")
+  "Background face for the left/right track portions of the zoom slider.
+Inherits `my-modeline-position-face' which gives the track the same
+\"emphasis\" background `my-modeline-segment-position' already uses
+elsewhere in this mode-line  Its `:box' color is overridden
+explicitly by `my-modeline--sync-zoom-faces' to the plain, regular
+mode-line background, so the padding above/below reads as ordinary box
+padding rather than a border in this face's own, different, background.")
 
 (defface my-modeline-zoom-thumb-face
   '((t :inherit mode-line))
-  "Background face for the zoom slider's thumb/handle in
-`my-modeline-segment-zoom'. Its `:background' is overridden explicitly
-by `my-modeline--sync-zoom-faces' to the mode-line's own current
+  "Background face for the zoom slider's thumb/handle .
+Its `:background' is overridden explicitly by
+`my-modeline--sync-zoom-faces' to the mode-line's own current
 *foreground* (text) color, so the thumb reads as a solid block in the
 same ink the rest of the mode-line's text is drawn in, against the
-emphasized track either side of it (see `my-modeline-zoom-track-face').
-Its `:box' color is likewise forced to the plain, regular mode-line
-background, consistent with the track's box; the inherited `mode-line'
-here is only the fallback before that first sync runs.")
+emphasized track either side of it. Its `:box' color is likewise forced
+to the plain, regular mode-line background, consistent with the track's
+box; the inherited `mode-line' here is only the fallback before that
+first sync runs.")
 
 (defun my-modeline--sync-zoom-faces ()
-  "Set `my-modeline-zoom-thumb-face''s `:background' to the mode-line's
-own current foreground (text) color, and give both
-`my-modeline-zoom-track-face'/`-thumb-face' a `:box' whose color is the
-plain, regular mode-line background -- not their own, different, fill
-colors -- so the padding above/below the slider reads as the same
-seamless box `my-modeline--sync-frame-box' gives every other segment,
-rather than a colored border matching whichever segment's own
+  "Set the segment background to the mode-line's own current foreground color.
+Give both `my-modeline-zoom-track-face' and `-thumb-face' a `:box' whose
+color is the plain, regular mode-line background, not their own,
+different, fill colors so the padding above/below the slider reads as
+the same seamless box `my-modeline--sync-frame-box' gives every other
+segment, rather than a colored border matching whichever segment's own
 background happens to be showing. Called fresh on every render, like
 `my-modeline--sync-frame-box' itself, so a theme switch can't leave it
 stale."
@@ -1457,13 +1450,13 @@ segments was actually clicked, not the bar as a whole -- mirroring how
     (and origin local-x (+ origin local-x))))
 
 (defun my-modeline-zoom-mouse (start-event)
-  "Click-to-set, then live-drag the zoom slider in `my-modeline-segment-zoom'
-to the buffer's `text-scale-mode-amount'. Bound to `down-mouse-1' on the
-slider's track/thumb via `my-modeline-zoom-map'. Mirrors `mlscroll-mouse'
-almost exactly: jump to the clicked position immediately, then track
-further mouse movement with `track-mouse' -- updating live as the pointer
-moves, not only on release -- until a non-movement event (the button
-							      release) ends the drag."
+  "Event handler for the zoom segment.
+START-EVENT is the beginning event passed to all handlers. Click-to-set
+then live-drag the zoom slide. Bound to `down-mouse-1' on the slider's
+track/thumb. Mirrors `mlscroll-mouse' almost exactly: jump to the
+clicked position immediately, then track further mouse movement.
+Thisupdates live as the pointer moves, not only on release until a
+non-movement event (the button release) ends the drag."
   (interactive "e")
   (let* ((start-posn (event-start start-event))
          (win (posn-window start-posn))
