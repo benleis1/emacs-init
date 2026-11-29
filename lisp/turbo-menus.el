@@ -43,7 +43,18 @@ Colors are synced from the Modus mode-line colors each time the menu opens."
 It inherits the theme's highlight, so Modus colors apply."
   :group 'menu)
 
-(defface turbo-menus-hotkey '((t :inherit turbo-menus-face :weight ultra-bold :underline t :box nil :overline nil))
+(defface turbo-menus-selection '((t :inherit turbo-menus-highlight))
+  "Face for the selected item of a borderless drop-down.
+The Modus `fg-main' and `bg-main' colors are swapped, so the bar stands
+out from the mode-line colored background."
+  :group 'menu)
+
+(defface turbo-menus-keys '((t :inherit shadow :box nil :overline nil :underline nil))
+  "Face for the key binding column of a drop-down item.
+The foreground is synced from the Modus `fg-dim' color."
+  :group 'menu)
+
+(defface turbo-menus-hotkey '((t :weight ultra-bold :underline t :box nil :overline nil))
   "Face for the hotkey letter of a drop-down item."
   :group 'menu)
 
@@ -51,7 +62,12 @@ It inherits the theme's highlight, so Modus colors apply."
   "Face for the drop-down shadow column right of the right border."
   :group 'menu)
 
-(defface turbo-menus-disabled '((t :inherit (shadow turbo-menus-face) :box nil :overline nil :underline nil))
+(defface turbo-menus-separator '((t :inherit shadow :box nil :overline nil :underline nil))
+  "Face for group separators when `turbo-menus-border' is nil.
+The foreground is synced from the Modus `fg-dim' color."
+  :group 'menu)
+
+(defface turbo-menus-disabled '((t :inherit shadow :box nil :overline nil :underline nil))
   "Face for disabled drop-down items."
   :group 'menu)
 
@@ -59,6 +75,17 @@ It inherits the theme's highlight, so Modus colors apply."
   "Columns of shadow after each drop-down's right border.
 The display clips the last column of a child frame, so 0 hides the right
 border.")
+
+(defcustom turbo-menus-border nil
+  "Whether drop-down menus are drawn with a box border.
+When nil there is no outer border: the edges are blank padding and only
+the separators between groups are drawn, as full-width rules."
+  :type 'boolean
+  :group 'menu)
+
+(defun turbo-menus--edge-columns ()
+  "Columns a drop-down's edge occupies on each side, shadow included."
+  (+ (if turbo-menus-border 1 0) turbo-menus-spare-columns))
 
 (defconst turbo-menus--bar-padding 1
   "Spaces on each side of a menu bar label.")
@@ -91,9 +118,16 @@ The `mode-line-active' face is preferred, then the Modus palette entries."
       (set-face-attribute 'turbo-menus-face nil
                           :background (color :background 'bg-mode-line-active)
                           :foreground (color :foreground 'fg-mode-line-active))
-      (when-let* ((hot (and (fboundp 'modus-themes-get-color-value)
-                            (ignore-errors (modus-themes-get-color-value 'fg-menu-hotkey t)))))
-        (set-face-attribute 'turbo-menus-hotkey nil :foreground hot)))))
+      (cl-flet ((modus (name)
+                  (and (fboundp 'modus-themes-get-color-value)
+                       (ignore-errors (modus-themes-get-color-value name t)))))
+        (cl-loop for (face attr name) in '((turbo-menus-hotkey :foreground fg-menu-hotkey)
+                                           (turbo-menus-separator :foreground fg-alt)
+                                           (turbo-menus-keys :foreground fg-dim)
+                                           (turbo-menus-selection :background fg-main)
+                                           (turbo-menus-selection :foreground bg-main))
+                 for value = (modus name)
+                 when value do (set-face-attribute face nil attr value))))))
 
 ;;; Keymap -> items
 
@@ -189,7 +223,8 @@ That is a top border, one line per item, and a bottom border."
   (let* ((real (seq-remove (lambda (it) (plist-get it :separator)) items))
          (lw (apply #'max 1 (mapcar (lambda (it) (string-width (plist-get it :label))) real)))
          (kw (apply #'max 0 (mapcar (lambda (it) (string-width (or (plist-get it :keys) ""))) real)))
-         (marks (seq-some (lambda (it) (plist-get it :button)) real))
+         (marks (seq-some (lambda (it) (plist-get (plist-get it :button) :on)) real))
+         (pad (make-string (if turbo-menus-border 1 2) ?\s))
          (lines
           (mapcar
            (lambda (it)
@@ -200,31 +235,35 @@ That is a top border, one line per item, and a bottom border."
                       (enabled (plist-get it :enabled))
                       (mark (cond ((not marks) "")
                                   ((not (plist-get button :on)) "  ")
-                                  ((eq (plist-get button :type) :radio) "• ")
-                                  (t "√ ")))
+                                  ((eq (plist-get button :type) :radio) "● ")
+                                  (t "✓ ")))
                       (shown (if (and enabled (> (length label) 0))
                                  (concat (propertize (substring label 0 1) 'face 'turbo-menus-hotkey)
                                          (substring label 1))
                                label))
-                      (line (concat " " mark shown
+                      (line (concat pad mark shown
                                     (make-string (- lw (string-width label)) ?\s)
                                     (if (> kw 0)
-                                        (concat "  " keys (make-string (- kw (string-width keys)) ?\s))
+                                        (concat "  " (propertize keys 'face 'turbo-menus-keys)
+                                                (make-string (- kw (string-width keys)) ?\s))
                                       "")
-                                    " " (if (plist-get it :submenu) "►" " ") " ")))
+                                    " " (if (plist-get it :submenu) "▸" " ") pad)))
                  (if enabled line (propertize (substring-no-properties line) 'face 'turbo-menus-disabled)))))
            items))
          (w (apply #'max 1 (mapcar #'string-width (delq nil (copy-sequence lines))))))
-    (let ((shadow (propertize (make-string turbo-menus-spare-columns ?\s) 'face 'turbo-menus-shadow)))
+    (let* ((shadow (propertize (make-string turbo-menus-spare-columns ?\s) 'face 'turbo-menus-shadow))
+           (box turbo-menus-border)
+           (edge (lambda (l h r) (if box (concat l (make-string w h) r) (make-string (+ w 2) ?\s)))))
       (append
-       (list (concat "┌" (make-string w ?─) "┐" (make-string turbo-menus-spare-columns ?\s)))
+       (list (concat (funcall edge "┌" ?─ "┐") (make-string turbo-menus-spare-columns ?\s)))
        (mapcar (lambda (line)
                  (concat (if line
-                             (concat "│" line (make-string (- w (string-width line)) ?\s) "│")
-                           (concat "├" (make-string w ?─) "┤"))
+                             (concat (if box "│" " ") line (make-string (- w (string-width line)) ?\s)
+                                     (if box "│" " "))
+                           (if box (concat "├" (make-string w ?─) "┤") (concat " " (propertize (make-string w ?─) 'face 'turbo-menus-separator) " ")))
                          shadow))
                lines)
-       (list (concat "└" (make-string w ?─) "┘" shadow))))))
+       (list (concat (funcall edge "└" ?─ "┘") shadow))))))
 
 (defun turbo-menus--alpha-params (parent)
   "Transparency parameters of PARENT.
@@ -246,6 +285,7 @@ column count."
 (defun turbo-menus--make-level (kind lines items left top &optional spans width-px)
   (let* ((parent turbo-menus--parent)
          (buf (generate-new-buffer " *tui-menu*"))
+         (flat (and (eq kind 'menu) (not turbo-menus-border)))
          (wpx (or width-px (turbo-menus--pixel-width lines))))
     (with-current-buffer buf
       (insert (string-join lines "\n"))
@@ -279,7 +319,7 @@ column count."
            (win (frame-root-window frame))
            (ov (with-current-buffer buf
                  (let ((o (make-overlay 1 1)))
-                   (overlay-put o 'face 'turbo-menus-highlight)
+                   (overlay-put o 'face (if flat 'turbo-menus-selection 'turbo-menus-highlight))
                    (delete-overlay o)
                    o))))
       (set-window-buffer win buf)
@@ -319,8 +359,8 @@ column count."
                 (delete-overlay ov)
               (goto-char (point-min))
               (forward-line (1+ row))
-              (move-overlay ov (1+ (line-beginning-position))
-                            (- (line-end-position) 1 turbo-menus-spare-columns)
+              (move-overlay ov (+ (line-beginning-position) (if turbo-menus-border 1 0))
+                            (- (line-end-position) (turbo-menus--edge-columns))
                             (current-buffer)))))))))
 
 (defun turbo-menus--mark-border (border char)
@@ -387,7 +427,7 @@ Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
          (shown (append (list (car lines)) (seq-take body vis) (last lines)))
          (hpx (* ch (length shown)))
          (left (max 0 (if (> (+ left wpx) pw)
-                          (if flip-anchor (+ (- flip-anchor wpx) (* (1+ turbo-menus-spare-columns) cw)) (- pw wpx))
+                          (if flip-anchor (+ (- flip-anchor wpx) (* (turbo-menus--edge-columns) cw)) (- pw wpx))
                         left)))
          (top (max 0 (min top (- ph hpx))))
          (level (turbo-menus--make-level 'menu shown items left top)))
@@ -410,7 +450,7 @@ Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
          (win-top (nth 1 (window-pixel-edges (frame-root-window frame)))))
     (turbo-menus--open-menu
      (turbo-menus--submenu-items item)
-     (+ (turbo-menus--level-left level) (frame-pixel-width frame) (- (* (1+ turbo-menus-spare-columns) (frame-char-width frame))))
+     (+ (turbo-menus--level-left level) (frame-pixel-width frame) (- (* (turbo-menus--edge-columns) (frame-char-width frame))))
      (+ (turbo-menus--level-top level) win-top (* (- idx (turbo-menus--level-offset level)) (frame-char-height frame)))
      (turbo-menus--level-left level)
      select-first)))
@@ -486,8 +526,8 @@ Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
                        (cw (frame-char-width frame))
                        (off (turbo-menus--level-offset level))
                        (vis (turbo-menus--level-vis level)))
-                  (and (>= ry 0) (>= rx cw)
-                       (< rx (- (frame-pixel-width frame) (* (1+ turbo-menus-spare-columns) cw)))
+                  (and (>= ry 0) (>= rx (if turbo-menus-border cw 0))
+                       (< rx (- (frame-pixel-width frame) (* (turbo-menus--edge-columns) cw)))
                        (cond ((and (= row 0) (> off 0)) :up)
                              ((and (= row (1+ vis)) (< (+ off vis) (length (turbo-menus--level-items level))))
                               :down)

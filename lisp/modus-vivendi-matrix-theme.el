@@ -180,7 +180,8 @@ To customize the theme, use `modus-vivendi-matrix-palette-overrides' or
     (fg-heading-5 fern)
     (fg-heading-6 fern)
     (fg-heading-7 fern)
-    (fg-heading-8 fern))
+    (fg-heading-8 fern)
+    (fg-menu-hotkey green-intense))
   "Overrides for `modus-vivendi-matrix-palette'.
 The default colors every heading level `fern'; this is done here rather
 than in the palette so it wins over `modus-themes-common-palette-overrides'.
