@@ -531,6 +531,9 @@
 	;; Wire it to the imenu highlight
 	(fg-hl-imenu  fg-hl-emphasis)
 
+	;; Hotkey letters in the tui-menus drop-down menus
+	(fg-menu-hotkey fg-hl-emphasis)
+
 	;; Use it also for current date
 	(date-now fg-hl-emphasis)
 
@@ -600,6 +603,9 @@
 	(overline-heading-3 unspecified)
         (overline-heading-4 unspecified)
 	(bg-prose-block-contents bg-tab-bar)
+
+	;; Menu hotkeys in blue rather than the orange emphasis color
+	(fg-menu-hotkey blue-intense)
 
 	;; I like a slightly bolder mode-line background
 	(bg-mode-line-active "gray75")
@@ -918,6 +924,9 @@ Customize the thresholds via `my-max-auto-revert-size'."
 ;; selections sorted first
 (savehist-mode)
 
+;; Remember the cursor position as well.
+(save-place-mode)
+
 ;; Revert Dired and other buffers
 (customize-set-variable 'global-auto-revert-non-file-buffers t)
 
@@ -952,8 +961,8 @@ Customize the thresholds via `my-max-auto-revert-size'."
 (setq quit-window-kill-buffer t)
 
 (my-profile-mark "backup and autosave")
-;;; backup and autosave.
-;; put old version in .saves under .emxacs.d and disable autosaves.
+;;; Backup and autosave.
+;; Put old version in .saves under .emxacs.d and disable autosaves.
 
 ;; Define a directory for auto-save and backup files
 (defconst my-save-folder (file-name-as-directory (locate-user-emacs-file ".saves")))
@@ -981,7 +990,6 @@ Customize the thresholds via `my-max-auto-revert-size'."
 ;;(setq auto-save-default nil)
 
 (setq auto-save-default t)
-
 
 ;; Zone / screensaver is whimsical but its built-in and lightweight,
 (my-ignore (when (display-graphic-p)
@@ -1125,7 +1133,8 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 (require 'tab-plus)
 (tab-plus-mode 1)
 
-;;; Speedbar customization. This depends on modeline.
+;;; Speedbar customization.
+;;This depends on modeline being loaded first.
 (my-profile-mark "Speedbar config")
 (require 'speedbar-config)
 
@@ -4078,7 +4087,7 @@ editable field."
         xref-show-definitions-function #'consult-xref))
 
 (my-profile-mark "temptemp - try out new builtin completion")
-;;; Configure the new builtin completion code in emacs 31.
+;;; Configure builtin completion code in emacs 31.
 
 (when (> emacs-major-version 30)
   (use-package completion-preview
