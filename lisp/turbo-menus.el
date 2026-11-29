@@ -1,12 +1,12 @@
-;;; tui-menus.el --- Terminal-style drop-down menu bar in child frames -*- lexical-binding: t -*-
+;;; turbo-menus.el --- Terminal-style drop-down menu bar in child frames -*- lexical-binding: t -*-
 
 ;; Package-Requires: ((emacs "29.1"))
 
 ;;; Commentary:
 
-;; Prototype of a Turbo Pascal style text-mode drop-down menu bar for GUI Emacs.  `tui-menus-open'
-;; draws a menu strip and drop-down menus as child frames, built from the live menu-bar keymap, and
-;; runs a modal loop.
+;; Prototype of a Turbo Pascal or word perfect style text-mode drop-down menu bar for GUI Emacs.
+;; `turbo-menus-open' draws a menu strip and drop-down menus as child frames, built from the live
+;; menu-bar keymap, and runs a modal loop.
 ;;
 ;; Look: the mode-line background, boxed single-line drop-downs, a theme-highlight selection bar and
 ;; bold hotkey letters.
@@ -33,53 +33,53 @@
 (require 'cl-lib)
 (require 'subr-x)
 
-(defface tui-menus-face '((t :inherit default :box nil :overline nil :underline nil))
+(defface turbo-menus-face '((t :inherit default :box nil :overline nil :underline nil))
   "Face for menu text and borders.
 Colors are synced from the Modus mode-line colors each time the menu opens."
   :group 'menu)
 
-(defface tui-menus-highlight '((t :inherit highlight))
+(defface turbo-menus-highlight '((t :inherit highlight))
   "Face for the selected menu item.
 It inherits the theme's highlight, so Modus colors apply."
   :group 'menu)
 
-(defface tui-menus-hotkey '((t :inherit tui-menus-face :weight ultra-bold :underline t :box nil :overline nil))
+(defface turbo-menus-hotkey '((t :inherit turbo-menus-face :weight ultra-bold :underline t :box nil :overline nil))
   "Face for the hotkey letter of a drop-down item."
   :group 'menu)
 
-(defface tui-menus-shadow '((t :inherit shadow :inverse-video t :box nil :overline nil))
+(defface turbo-menus-shadow '((t :inherit shadow :inverse-video t :box nil :overline nil))
   "Face for the drop-down shadow column right of the right border."
   :group 'menu)
 
-(defface tui-menus-disabled '((t :inherit (shadow tui-menus-face) :box nil :overline nil :underline nil))
+(defface turbo-menus-disabled '((t :inherit (shadow turbo-menus-face) :box nil :overline nil :underline nil))
   "Face for disabled drop-down items."
   :group 'menu)
 
-(defvar tui-menus-spare-columns 1
+(defvar turbo-menus-spare-columns 1
   "Columns of shadow after each drop-down's right border.
 The display clips the last column of a child frame, so 0 hides the right
 border.")
 
-(defconst tui-menus--bar-padding 1
+(defconst turbo-menus--bar-padding 1
   "Spaces on each side of a menu bar label.")
 
-(defconst tui-menus--poll 0.03
+(defconst turbo-menus--poll 0.03
   "Seconds between mouse position polls while a menu is open.")
 
-(cl-defstruct (tui-menus--level (:constructor tui-menus--level-create))
+(cl-defstruct (turbo-menus--level (:constructor turbo-menus--level-create))
   kind frame buffer items index left top overlay spans
   body vis (offset 0) top-border bottom-border hotkeys)
 
-(defvar tui-menus--parent nil "Top-level frame the menus are children of.")
-(defvar tui-menus--bar nil "The menu strip level.")
-(defvar tui-menus--stack nil "Open drop-down levels, outermost first.")
-(defvar tui-menus--keys-cache nil
+(defvar turbo-menus--parent nil "Top-level frame the menus are children of.")
+(defvar turbo-menus--bar nil "The menu strip level.")
+(defvar turbo-menus--stack nil "Open drop-down levels, outermost first.")
+(defvar turbo-menus--keys-cache nil
   "Hash table of command -> key description for this session.")
 
 ;;; Theme
 
-(defun tui-menus--sync-faces ()
-  "Copy the active mode-line colors onto `tui-menus-face'.
+(defun turbo-menus--sync-faces ()
+  "Copy the active mode-line colors onto `turbo-menus-face'.
 The `mode-line-active' face is preferred, then the Modus palette entries."
   (let ((face (if (facep 'mode-line-active) 'mode-line-active 'mode-line)))
     (cl-flet ((color (attr palette)
@@ -88,33 +88,33 @@ The `mode-line-active' face is preferred, then the Modus palette entries."
                       c
                     (and (fboundp 'modus-themes-get-color-value)
                          (ignore-errors (modus-themes-get-color-value palette t)))))))
-      (set-face-attribute 'tui-menus-face nil
+      (set-face-attribute 'turbo-menus-face nil
                           :background (color :background 'bg-mode-line-active)
                           :foreground (color :foreground 'fg-mode-line-active))
       (when-let* ((hot (and (fboundp 'modus-themes-get-color-value)
                             (ignore-errors (modus-themes-get-color-value 'fg-menu-hotkey t)))))
-        (set-face-attribute 'tui-menus-hotkey nil :foreground hot)))))
+        (set-face-attribute 'turbo-menus-hotkey nil :foreground hot)))))
 
 ;;; Keymap -> items
 
-(defun tui-menus--eval (form)
+(defun turbo-menus--eval (form)
   (condition-case nil (eval form t) (error nil)))
 
-(defun tui-menus--explicit-keys (keys)
+(defun turbo-menus--explicit-keys (keys)
   "Resolve a menu item's :keys property to a string.
 KEYS may be a string, a function or a form."
   (let ((k (cond ((stringp keys) keys)
                  ((functionp keys) (condition-case nil (funcall keys) (error nil)))
-                 ((consp keys) (tui-menus--eval keys)))))
+                 ((consp keys) (turbo-menus--eval keys)))))
     (and (stringp k) (substitute-command-keys k))))
 
-(defun tui-menus--ascii-sequence-p (seq)
+(defun turbo-menus--ascii-sequence-p (seq)
   "Return non-nil if SEQ has only ASCII keys, optionally with Meta."
   (seq-every-p (lambda (e) (and (integerp e) (< (logand e (lognot #x8000000)) 128))) seq))
 
-(defun tui-menus--where-is (command)
+(defun turbo-menus--where-is (command)
   (when (and (symbolp command) command)
-    (let* ((cache tui-menus--keys-cache)
+    (let* ((cache turbo-menus--keys-cache)
            (hit (if cache (gethash command cache 'miss) 'miss)))
       (if (not (eq hit 'miss))
           hit
@@ -125,18 +125,18 @@ KEYS may be a string, a function or a form."
                              (not (and (symbolp (aref s 0))
                                        (string-match-p "mouse" (symbol-name (aref s 0)))))))
                       (where-is-internal command)))
-               (seq (or (seq-find #'tui-menus--ascii-sequence-p seqs) (car seqs)))
+               (seq (or (seq-find #'turbo-menus--ascii-sequence-p seqs) (car seqs)))
                (desc (and seq (key-description seq))))
           (when cache (puthash command desc cache))
           desc)))))
 
-(defun tui-menus--parse (event def)
+(defun turbo-menus--parse (event def)
   "Return an item plist for the keymap entry EVENT . DEF, or nil to skip it."
   (condition-case nil
       (let (label binding plist)
         (cond
          ((eq (car-safe def) 'menu-item)
-          (setq label (tui-menus--eval (nth 1 def)) binding (nth 2 def) plist (nthcdr 3 def))
+          (setq label (turbo-menus--eval (nth 1 def)) binding (nth 2 def) plist (nthcdr 3 def))
           (when (consp (car-safe plist)) (setq plist (cdr plist))))
          ((stringp (car-safe def))
           (setq label (car def) binding (cdr def))
@@ -147,43 +147,43 @@ KEYS may be a string, a function or a form."
           (when-let* ((filter (plist-get plist :filter)))
             (setq binding (funcall filter binding)))
           (when (or (not (plist-member plist :visible))
-                    (tui-menus--eval (plist-get plist :visible)))
+                    (turbo-menus--eval (plist-get plist :visible)))
             (let* ((label (replace-regexp-in-string "[\n\t]+" " " (substring-no-properties label)))
                    (sep (string-prefix-p "--" label))
                    (km (and (not sep) (keymapp binding)
                             (if (symbolp binding) (indirect-function binding) binding)))
                    (enabled (and (not sep) binding
                                  (if (plist-member plist :enable)
-                                     (tui-menus--eval (plist-get plist :enable))
+                                     (turbo-menus--eval (plist-get plist :enable))
                                    t)
                                  (or (not (and (symbolp binding) (get binding 'menu-enable)))
-                                     (tui-menus--eval (get binding 'menu-enable)))))
+                                     (turbo-menus--eval (get binding 'menu-enable)))))
                    (button (let ((b (plist-get plist :button)))
                              (and (consp b)
-                                  (list :type (car b) :on (and (tui-menus--eval (cdr b)) t))))))
+                                  (list :type (car b) :on (and (turbo-menus--eval (cdr b)) t))))))
               (list :event event :label label :separator sep :submenu km
                     :command (and (not km) binding) :enabled (and enabled t) :button button
                     :keys (and (not sep) (not km)
-                               (or (tui-menus--explicit-keys (plist-get plist :keys))
-                                   (tui-menus--where-is binding))))))))
+                               (or (turbo-menus--explicit-keys (plist-get plist :keys))
+                                   (turbo-menus--where-is binding))))))))
     (error nil)))
 
-(defun tui-menus--items-of (keymap)
+(defun turbo-menus--items-of (keymap)
   (let (items seen)
     (map-keymap (lambda (event def)
                   (unless (member event seen)
                     (push event seen)
-                    (when-let* ((item (tui-menus--parse event def)))
+                    (when-let* ((item (turbo-menus--parse event def)))
                       (push item items))))
                 keymap)
     (nreverse items)))
 
-(defun tui-menus--selectable-p (item)
+(defun turbo-menus--selectable-p (item)
   (and item (plist-get item :enabled) (not (plist-get item :separator))))
 
 ;;; Rendering
 
-(defun tui-menus--format-items (items)
+(defun turbo-menus--format-items (items)
   "Return boxed drop-down lines for ITEMS.
 That is a top border, one line per item, and a bottom border."
   (let* ((real (seq-remove (lambda (it) (plist-get it :separator)) items))
@@ -203,7 +203,7 @@ That is a top border, one line per item, and a bottom border."
                                   ((eq (plist-get button :type) :radio) "• ")
                                   (t "√ ")))
                       (shown (if (and enabled (> (length label) 0))
-                                 (concat (propertize (substring label 0 1) 'face 'tui-menus-hotkey)
+                                 (concat (propertize (substring label 0 1) 'face 'turbo-menus-hotkey)
                                          (substring label 1))
                                label))
                       (line (concat " " mark shown
@@ -212,12 +212,12 @@ That is a top border, one line per item, and a bottom border."
                                         (concat "  " keys (make-string (- kw (string-width keys)) ?\s))
                                       "")
                                     " " (if (plist-get it :submenu) "►" " ") " ")))
-                 (if enabled line (propertize (substring-no-properties line) 'face 'tui-menus-disabled)))))
+                 (if enabled line (propertize (substring-no-properties line) 'face 'turbo-menus-disabled)))))
            items))
          (w (apply #'max 1 (mapcar #'string-width (delq nil (copy-sequence lines))))))
-    (let ((shadow (propertize (make-string tui-menus-spare-columns ?\s) 'face 'tui-menus-shadow)))
+    (let ((shadow (propertize (make-string turbo-menus-spare-columns ?\s) 'face 'turbo-menus-shadow)))
       (append
-       (list (concat "┌" (make-string w ?─) "┐" (make-string tui-menus-spare-columns ?\s)))
+       (list (concat "┌" (make-string w ?─) "┐" (make-string turbo-menus-spare-columns ?\s)))
        (mapcar (lambda (line)
                  (concat (if line
                              (concat "│" line (make-string (- w (string-width line)) ?\s) "│")
@@ -226,27 +226,27 @@ That is a top border, one line per item, and a bottom border."
                lines)
        (list (concat "└" (make-string w ?─) "┘" shadow))))))
 
-(defun tui-menus--alpha-params (parent)
+(defun turbo-menus--alpha-params (parent)
   "Transparency parameters of PARENT.
 Menus then blend like the parent's mode line does."
   (cl-loop for param in '(alpha-background ns-background-blur ns-alpha-elements)
            for value = (frame-parameter parent param)
            when value collect (cons param value)))
 
-(defun tui-menus--pixel-width (lines)
+(defun turbo-menus--pixel-width (lines)
   "Pixel width needed for LINES, rounded up to whole columns.
 Symbols drawn by wider fallback fonts can make a line wider than its
 column count."
-  (let ((cw (frame-char-width tui-menus--parent)))
+  (let ((cw (frame-char-width turbo-menus--parent)))
     (with-temp-buffer
       (* cw (ceiling (max (* cw (apply #'max 1 (mapcar #'string-width lines)))
                           (apply #'max (mapcar #'string-pixel-width lines)))
                      cw)))))
 
-(defun tui-menus--make-level (kind lines items left top &optional spans width-px)
-  (let* ((parent tui-menus--parent)
+(defun turbo-menus--make-level (kind lines items left top &optional spans width-px)
+  (let* ((parent turbo-menus--parent)
          (buf (generate-new-buffer " *tui-menu*"))
-         (wpx (or width-px (tui-menus--pixel-width lines))))
+         (wpx (or width-px (turbo-menus--pixel-width lines))))
     (with-current-buffer buf
       (insert (string-join lines "\n"))
       (goto-char (point-min))
@@ -255,22 +255,22 @@ column count."
                   auto-hscroll-mode nil left-margin-width 0 right-margin-width 0
                   left-fringe-width 0 right-fringe-width 0 buffer-read-only t)
       (let ((dt (make-display-table))
-            (blank (make-glyph-code ?\s 'tui-menus-face)))
+            (blank (make-glyph-code ?\s 'turbo-menus-face)))
         (set-display-table-slot dt 'truncation blank)
         (set-display-table-slot dt 'wrap blank)
         (setq buffer-display-table dt))
-      (face-remap-add-relative 'default 'tui-menus-face))
+      (face-remap-add-relative 'default 'turbo-menus-face))
     (let* ((frame (let ((window-min-height 1) (window-min-width 1) (frame-resize-pixelwise t))
                     (make-frame
                      `((parent-frame . ,parent) (minibuffer . nil) (undecorated . t)
                        (no-accept-focus . t) (no-focus-on-map . t) (skip-taskbar . t)
                        (no-other-frame . t) (unsplittable . t)
                        (internal-border-width . 0) (child-frame-border-width . 0)
-                       (background-color . ,(face-background 'tui-menus-face nil t))
-                       (foreground-color . ,(face-foreground 'tui-menus-face nil t))
+                       (background-color . ,(face-background 'turbo-menus-face nil t))
+                       (foreground-color . ,(face-foreground 'turbo-menus-face nil t))
                        (left-fringe . 0) (right-fringe . 0)
                        (right-divider-width . 0) (bottom-divider-width . 0)
-                       ,@(tui-menus--alpha-params parent)
+                       ,@(turbo-menus--alpha-params parent)
                        (vertical-scroll-bars) (horizontal-scroll-bars)
                        (menu-bar-lines . 0) (tool-bar-lines . 0) (tab-bar-lines . 0)
                        (line-spacing . 0) (cursor-type . nil)
@@ -279,7 +279,7 @@ column count."
            (win (frame-root-window frame))
            (ov (with-current-buffer buf
                  (let ((o (make-overlay 1 1)))
-                   (overlay-put o 'face 'tui-menus-highlight)
+                   (overlay-put o 'face 'turbo-menus-highlight)
                    (delete-overlay o)
                    o))))
       (set-window-buffer win buf)
@@ -296,89 +296,89 @@ column count."
              (dh (max 0 (- hpx (window-body-height win t)))))
         (set-frame-size frame (+ (frame-pixel-width frame) dw) (+ hpx dh) t))
       (select-frame parent 'norecord)
-      (tui-menus--level-create :kind kind :frame frame :buffer buf :items items
-                               :left left :top top :overlay ov :spans spans))))
+      (turbo-menus--level-create :kind kind :frame frame :buffer buf :items items
+				 :left left :top top :overlay ov :spans spans))))
 
-(defun tui-menus--delete-level (level)
-  (when (frame-live-p (tui-menus--level-frame level))
-    (delete-frame (tui-menus--level-frame level) t))
-  (when (buffer-live-p (tui-menus--level-buffer level))
-    (kill-buffer (tui-menus--level-buffer level))))
+(defun turbo-menus--delete-level (level)
+  (when (frame-live-p (turbo-menus--level-frame level))
+    (delete-frame (turbo-menus--level-frame level) t))
+  (when (buffer-live-p (turbo-menus--level-buffer level))
+    (kill-buffer (turbo-menus--level-buffer level))))
 
-(defun tui-menus--place-overlay (level)
-  (with-current-buffer (tui-menus--level-buffer level)
-    (let ((ov (tui-menus--level-overlay level))
-          (idx (tui-menus--level-index level)))
+(defun turbo-menus--place-overlay (level)
+  (with-current-buffer (turbo-menus--level-buffer level)
+    (let ((ov (turbo-menus--level-overlay level))
+          (idx (turbo-menus--level-index level)))
       (cond
        ((null idx) (delete-overlay ov))
-       ((eq (tui-menus--level-kind level) 'bar)
-        (let ((span (nth idx (tui-menus--level-spans level))))
+       ((eq (turbo-menus--level-kind level) 'bar)
+        (let ((span (nth idx (turbo-menus--level-spans level))))
           (move-overlay ov (car span) (cdr span) (current-buffer))))
-       (t (let ((row (- idx (tui-menus--level-offset level))))
-            (if (or (< row 0) (>= row (tui-menus--level-vis level)))
+       (t (let ((row (- idx (turbo-menus--level-offset level))))
+            (if (or (< row 0) (>= row (turbo-menus--level-vis level)))
                 (delete-overlay ov)
               (goto-char (point-min))
               (forward-line (1+ row))
               (move-overlay ov (1+ (line-beginning-position))
-                            (- (line-end-position) 1 tui-menus-spare-columns)
+                            (- (line-end-position) 1 turbo-menus-spare-columns)
                             (current-buffer)))))))))
 
-(defun tui-menus--mark-border (border char)
+(defun turbo-menus--mark-border (border char)
   "Replace the middle of BORDER's horizontal rule with CHAR."
-  (let ((pos (1+ (/ (- (length border) 2 tui-menus-spare-columns 1) 2))))
+  (let ((pos (1+ (/ (- (length border) 2 turbo-menus-spare-columns 1) 2))))
     (concat (substring border 0 pos) char (substring border (1+ pos)))))
 
-(defun tui-menus--render-text (level)
+(defun turbo-menus--render-text (level)
   "Redraw the visible slice of a drop-down LEVEL.
 Arrows are drawn on the borders when it can scroll."
-  (let* ((off (tui-menus--level-offset level))
-         (vis (tui-menus--level-vis level))
-         (body (tui-menus--level-body level))
-         (top (tui-menus--level-top-border level))
-         (bottom (tui-menus--level-bottom-border level)))
-    (with-current-buffer (tui-menus--level-buffer level)
+  (let* ((off (turbo-menus--level-offset level))
+         (vis (turbo-menus--level-vis level))
+         (body (turbo-menus--level-body level))
+         (top (turbo-menus--level-top-border level))
+         (bottom (turbo-menus--level-bottom-border level)))
+    (with-current-buffer (turbo-menus--level-buffer level)
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (string-join
-                 (append (list (if (> off 0) (tui-menus--mark-border top "▲") top))
+                 (append (list (if (> off 0) (turbo-menus--mark-border top "▲") top))
                          (seq-subseq body off (+ off vis))
                          (list (if (< (+ off vis) (length body))
-                                   (tui-menus--mark-border bottom "▼")
+                                   (turbo-menus--mark-border bottom "▼")
                                  bottom)))
                  "\n"))
         (goto-char (point-min))))
-    (tui-menus--place-overlay level)))
+    (turbo-menus--place-overlay level)))
 
-(defun tui-menus--scroll (level dir)
+(defun turbo-menus--scroll (level dir)
   "Scroll drop-down LEVEL by DIR items without changing the selection."
-  (when (and (tui-menus--level-vis level)
-             (> (length (tui-menus--level-body level)) (tui-menus--level-vis level)))
-    (let ((new (max 0 (min (- (length (tui-menus--level-body level)) (tui-menus--level-vis level))
-                           (+ (tui-menus--level-offset level) dir)))))
-      (unless (= new (tui-menus--level-offset level))
-        (setf (tui-menus--level-offset level) new)
-        (tui-menus--render-text level)))))
+  (when (and (turbo-menus--level-vis level)
+             (> (length (turbo-menus--level-body level)) (turbo-menus--level-vis level)))
+    (let ((new (max 0 (min (- (length (turbo-menus--level-body level)) (turbo-menus--level-vis level))
+                           (+ (turbo-menus--level-offset level) dir)))))
+      (unless (= new (turbo-menus--level-offset level))
+        (setf (turbo-menus--level-offset level) new)
+        (turbo-menus--render-text level)))))
 
-(defun tui-menus--set-index (level idx)
-  (setf (tui-menus--level-index level) idx)
-  (if (and idx (eq (tui-menus--level-kind level) 'menu))
-      (let ((off (tui-menus--level-offset level))
-            (vis (tui-menus--level-vis level)))
-        (cond ((< idx off) (tui-menus--scroll level (- idx off)))
-              ((>= idx (+ off vis)) (tui-menus--scroll level (- idx off vis -1))))
-        (tui-menus--place-overlay level))
-    (tui-menus--place-overlay level)))
+(defun turbo-menus--set-index (level idx)
+  (setf (turbo-menus--level-index level) idx)
+  (if (and idx (eq (turbo-menus--level-kind level) 'menu))
+      (let ((off (turbo-menus--level-offset level))
+            (vis (turbo-menus--level-vis level)))
+        (cond ((< idx off) (turbo-menus--scroll level (- idx off)))
+              ((>= idx (+ off vis)) (turbo-menus--scroll level (- idx off vis -1))))
+        (turbo-menus--place-overlay level))
+    (turbo-menus--place-overlay level)))
 
 ;;; Opening and closing levels
 
-(defun tui-menus--open-menu (items left top &optional flip-anchor select-first)
+(defun turbo-menus--open-menu (items left top &optional flip-anchor select-first)
   "Open a drop-down for ITEMS at pixel LEFT, TOP in the parent frame.
 Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
-  (let* ((parent tui-menus--parent)
-         (lines (tui-menus--format-items items))
+  (let* ((parent turbo-menus--parent)
+         (lines (turbo-menus--format-items items))
          (ch (frame-char-height parent))
          (cw (frame-char-width parent))
-         (wpx (tui-menus--pixel-width lines))
+         (wpx (turbo-menus--pixel-width lines))
          (pw (frame-native-width parent))
          (ph (frame-native-height parent))
          (body (butlast (cdr lines)))
@@ -387,76 +387,76 @@ Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
          (shown (append (list (car lines)) (seq-take body vis) (last lines)))
          (hpx (* ch (length shown)))
          (left (max 0 (if (> (+ left wpx) pw)
-                          (if flip-anchor (+ (- flip-anchor wpx) (* (1+ tui-menus-spare-columns) cw)) (- pw wpx))
+                          (if flip-anchor (+ (- flip-anchor wpx) (* (1+ turbo-menus-spare-columns) cw)) (- pw wpx))
                         left)))
          (top (max 0 (min top (- ph hpx))))
-         (level (tui-menus--make-level 'menu shown items left top)))
-    (setf (tui-menus--level-body level) body
-          (tui-menus--level-vis level) vis
-          (tui-menus--level-top-border level) (car lines)
-          (tui-menus--level-bottom-border level) (car (last lines)))
-    (tui-menus--render-text level)
-    (setq tui-menus--stack (append tui-menus--stack (list level)))
-    (when select-first (tui-menus--move level 1))
+         (level (turbo-menus--make-level 'menu shown items left top)))
+    (setf (turbo-menus--level-body level) body
+          (turbo-menus--level-vis level) vis
+          (turbo-menus--level-top-border level) (car lines)
+          (turbo-menus--level-bottom-border level) (car (last lines)))
+    (turbo-menus--render-text level)
+    (setq turbo-menus--stack (append turbo-menus--stack (list level)))
+    (when select-first (turbo-menus--move level 1))
     level))
 
-(defun tui-menus--submenu-items (item)
-  (or (tui-menus--items-of (plist-get item :submenu))
+(defun turbo-menus--submenu-items (item)
+  (or (turbo-menus--items-of (plist-get item :submenu))
       (list (list :label "(empty)" :enabled nil))))
 
-(defun tui-menus--open-submenu (level idx &optional select-first)
-  (let* ((item (nth idx (tui-menus--level-items level)))
-         (frame (tui-menus--level-frame level))
+(defun turbo-menus--open-submenu (level idx &optional select-first)
+  (let* ((item (nth idx (turbo-menus--level-items level)))
+         (frame (turbo-menus--level-frame level))
          (win-top (nth 1 (window-pixel-edges (frame-root-window frame)))))
-    (tui-menus--open-menu
-     (tui-menus--submenu-items item)
-     (+ (tui-menus--level-left level) (frame-pixel-width frame) (- (* (1+ tui-menus-spare-columns) (frame-char-width frame))))
-     (+ (tui-menus--level-top level) win-top (* (- idx (tui-menus--level-offset level)) (frame-char-height frame)))
-     (tui-menus--level-left level)
+    (turbo-menus--open-menu
+     (turbo-menus--submenu-items item)
+     (+ (turbo-menus--level-left level) (frame-pixel-width frame) (- (* (1+ turbo-menus-spare-columns) (frame-char-width frame))))
+     (+ (turbo-menus--level-top level) win-top (* (- idx (turbo-menus--level-offset level)) (frame-char-height frame)))
+     (turbo-menus--level-left level)
      select-first)))
 
-(defun tui-menus--open-bar-menu (idx &optional select-first)
-  (let* ((bar tui-menus--bar)
-         (item (nth idx (tui-menus--level-items bar)))
-         (span (nth idx (tui-menus--level-spans bar))))
+(defun turbo-menus--open-bar-menu (idx &optional select-first)
+  (let* ((bar turbo-menus--bar)
+         (item (nth idx (turbo-menus--level-items bar)))
+         (span (nth idx (turbo-menus--level-spans bar))))
     (when (plist-get item :submenu)
-      (tui-menus--open-menu
-       (tui-menus--submenu-items item)
-       (* (1- (car span)) (frame-char-width tui-menus--parent))
-       (frame-char-height tui-menus--parent)
+      (turbo-menus--open-menu
+       (turbo-menus--submenu-items item)
+       (* (1- (car span)) (frame-char-width turbo-menus--parent))
+       (frame-char-height turbo-menus--parent)
        nil select-first))))
 
-(defun tui-menus--close-below (level)
-  (when-let* ((tail (memq level tui-menus--stack)))
-    (mapc #'tui-menus--delete-level (cdr tail))
+(defun turbo-menus--close-below (level)
+  (when-let* ((tail (memq level turbo-menus--stack)))
+    (mapc #'turbo-menus--delete-level (cdr tail))
     (setcdr tail nil)))
 
-(defun tui-menus--pop ()
-  (when tui-menus--stack
-    (tui-menus--delete-level (car (last tui-menus--stack)))
-    (setq tui-menus--stack (butlast tui-menus--stack))))
+(defun turbo-menus--pop ()
+  (when turbo-menus--stack
+    (turbo-menus--delete-level (car (last turbo-menus--stack)))
+    (setq turbo-menus--stack (butlast turbo-menus--stack))))
 
-(defun tui-menus--bar-select (idx &optional select-first)
-  (mapc #'tui-menus--delete-level tui-menus--stack)
-  (setq tui-menus--stack nil)
-  (tui-menus--set-index tui-menus--bar idx)
-  (tui-menus--open-bar-menu idx select-first))
+(defun turbo-menus--bar-select (idx &optional select-first)
+  (mapc #'turbo-menus--delete-level turbo-menus--stack)
+  (setq turbo-menus--stack nil)
+  (turbo-menus--set-index turbo-menus--bar idx)
+  (turbo-menus--open-bar-menu idx select-first))
 
-(defun tui-menus--bar-step (dir)
-  (let* ((n (length (tui-menus--level-items tui-menus--bar)))
-         (idx (mod (+ (or (tui-menus--level-index tui-menus--bar) 0) dir) n)))
-    (tui-menus--bar-select idx t)))
+(defun turbo-menus--bar-step (dir)
+  (let* ((n (length (turbo-menus--level-items turbo-menus--bar)))
+         (idx (mod (+ (or (turbo-menus--level-index turbo-menus--bar) 0) dir) n)))
+    (turbo-menus--bar-select idx t)))
 
-(defun tui-menus--move (level dir)
-  (let* ((items (tui-menus--level-items level))
+(defun turbo-menus--move (level dir)
+  (let* ((items (turbo-menus--level-items level))
          (n (length items))
-         (i (or (tui-menus--level-index level) (if (> dir 0) -1 n))))
+         (i (or (turbo-menus--level-index level) (if (> dir 0) -1 n))))
     (when (> n 0)
-      (tui-menus--close-below level)
+      (turbo-menus--close-below level)
       (cl-loop repeat n do
                (setq i (mod (+ i dir) n))
-               (when (tui-menus--selectable-p (nth i items))
-                 (tui-menus--set-index level i)
+               (when (turbo-menus--selectable-p (nth i items))
+                 (turbo-menus--set-index level i)
                  (cl-return))))))
 
 ;;; Hit testing and hover
@@ -465,155 +465,155 @@ Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
 ;; coordinates relative to it.  Converting to absolute coordinates is unreliable on NS, where
 ;; child frames sit below the parent's reported native edges by the toolbar height.
 
-(defun tui-menus--pointer-hit ()
+(defun turbo-menus--pointer-hit ()
   "Return (LEVEL INDEX) for the menu level under the pointer, or nil."
   (let* ((mp (mouse-pixel-position))
          (level (and (car mp) (numberp (cadr mp))
-                     (cl-find (car mp) (cons tui-menus--bar tui-menus--stack)
-                              :key #'tui-menus--level-frame))))
+                     (cl-find (car mp) (cons turbo-menus--bar turbo-menus--stack)
+                              :key #'turbo-menus--level-frame))))
     (when level
-      (let* ((frame (tui-menus--level-frame level))
+      (let* ((frame (turbo-menus--level-frame level))
              (we (window-pixel-edges (frame-root-window frame)))
              (rx (- (cadr mp) (nth 0 we)))
              (ry (- (cddr mp) (nth 1 we))))
         (list level
-              (if (eq (tui-menus--level-kind level) 'bar)
+              (if (eq (turbo-menus--level-kind level) 'bar)
                   (and (>= rx 0)
                        (let ((col (1+ (floor rx (frame-char-width frame)))))
                          (cl-position-if (lambda (s) (and (>= col (car s)) (< col (cdr s))))
-                                         (tui-menus--level-spans level))))
+                                         (turbo-menus--level-spans level))))
                 (let* ((row (floor ry (frame-char-height frame)))
                        (cw (frame-char-width frame))
-                       (off (tui-menus--level-offset level))
-                       (vis (tui-menus--level-vis level)))
+                       (off (turbo-menus--level-offset level))
+                       (vis (turbo-menus--level-vis level)))
                   (and (>= ry 0) (>= rx cw)
-                       (< rx (- (frame-pixel-width frame) (* (1+ tui-menus-spare-columns) cw)))
+                       (< rx (- (frame-pixel-width frame) (* (1+ turbo-menus-spare-columns) cw)))
                        (cond ((and (= row 0) (> off 0)) :up)
-                             ((and (= row (1+ vis)) (< (+ off vis) (length (tui-menus--level-items level))))
+                             ((and (= row (1+ vis)) (< (+ off vis) (length (turbo-menus--level-items level))))
                               :down)
                              ((<= 1 row vis) (+ off row -1)))))))))))
 
-(defun tui-menus--hover ()
-  (pcase (tui-menus--pointer-hit)
+(defun turbo-menus--hover ()
+  (pcase (turbo-menus--pointer-hit)
     (`(,level ,idx)
      (when idx
        (cond
-        ((eq idx :up) (tui-menus--scroll level -1))
-        ((eq idx :down) (tui-menus--scroll level 1))
-        ((eq level tui-menus--bar)
-         (unless (eql idx (tui-menus--level-index level))
-           (tui-menus--bar-select idx)))
+        ((eq idx :up) (turbo-menus--scroll level -1))
+        ((eq idx :down) (turbo-menus--scroll level 1))
+        ((eq level turbo-menus--bar)
+         (unless (eql idx (turbo-menus--level-index level))
+           (turbo-menus--bar-select idx)))
         (t
-         (let ((item (nth idx (tui-menus--level-items level))))
-           (when (and (tui-menus--selectable-p item)
-                      (not (eql idx (tui-menus--level-index level))))
-             (tui-menus--close-below level)
-             (tui-menus--set-index level idx)
+         (let ((item (nth idx (turbo-menus--level-items level))))
+           (when (and (turbo-menus--selectable-p item)
+                      (not (eql idx (turbo-menus--level-index level))))
+             (turbo-menus--close-below level)
+             (turbo-menus--set-index level idx)
              (when (plist-get item :submenu)
-               (tui-menus--open-submenu level idx))))))))))
+               (turbo-menus--open-submenu level idx))))))))))
 
 ;;; Input
 
-(defun tui-menus--activate (level idx)
+(defun turbo-menus--activate (level idx)
   "Activate item IDX of LEVEL.
 Open a submenu, or return (run EVENT . COMMAND)."
-  (let ((item (nth idx (tui-menus--level-items level))))
-    (when (tui-menus--selectable-p item)
+  (let ((item (nth idx (turbo-menus--level-items level))))
+    (when (turbo-menus--selectable-p item)
       (cond ((plist-get item :submenu)
-             (unless (eq level (car (last tui-menus--stack)))
-               (tui-menus--close-below level))
-             (when (eq level (car (last tui-menus--stack)))
-               (tui-menus--open-submenu level idx t)))
+             (unless (eq level (car (last turbo-menus--stack)))
+               (turbo-menus--close-below level))
+             (when (eq level (car (last turbo-menus--stack)))
+               (turbo-menus--open-submenu level idx t)))
             ((plist-get item :command)
              (cons 'run (cons (plist-get item :event) (plist-get item :command))))
             (t 'exit)))))
 
-(defun tui-menus--current () (car (last tui-menus--stack)))
+(defun turbo-menus--current () (car (last turbo-menus--stack)))
 
-(defun tui-menus--escape ()
-  (if (cdr tui-menus--stack) (progn (tui-menus--pop) nil) 'exit))
+(defun turbo-menus--escape ()
+  (if (cdr turbo-menus--stack) (progn (turbo-menus--pop) nil) 'exit))
 
-(defun tui-menus--jump (char)
-  (when-let* ((level (tui-menus--current)))
-    (tui-menus--jump-in level char)))
+(defun turbo-menus--jump (char)
+  (when-let* ((level (turbo-menus--current)))
+    (turbo-menus--jump-in level char)))
 
-(defun tui-menus--jump-in (level char)
-  (let* ((items (tui-menus--level-items level))
+(defun turbo-menus--jump-in (level char)
+  (let* ((items (turbo-menus--level-items level))
          (n (length items))
-         (start (or (tui-menus--level-index level) -1)))
+         (start (or (turbo-menus--level-index level) -1)))
     (cl-loop for k from 1 to n
              for i = (mod (+ start k) n)
              for item = (nth i items)
-             when (and (tui-menus--selectable-p item)
+             when (and (turbo-menus--selectable-p item)
                        (> (length (plist-get item :label)) 0)
                        (eq (downcase (aref (plist-get item :label) 0)) (downcase char)))
-             do (tui-menus--close-below level)
-             (tui-menus--set-index level i)
+             do (turbo-menus--close-below level)
+             (turbo-menus--set-index level i)
              (cl-return))))
 
-(defun tui-menus--key (ev)
-  (let* ((level (tui-menus--current))
-         (idx (and level (tui-menus--level-index level)))
-         (item (and idx (nth idx (tui-menus--level-items level)))))
+(defun turbo-menus--key (ev)
+  (let* ((level (turbo-menus--current))
+         (idx (and level (turbo-menus--level-index level)))
+         (item (and idx (nth idx (turbo-menus--level-items level)))))
     (cond
      ((and (integerp ev) (/= 0 (logand ev #x8000000)) (characterp (logand ev #x3fffff)))
-      (tui-menus--bar-hotkey (logand ev #x3fffff)))
-     ((or (memq ev '(escape)) (eq ev ?\e) (eq ev ?\C-g)) (tui-menus--escape))
-     ((or (eq ev 'down) (eq ev ?\C-n)) (when level (tui-menus--move level 1)) nil)
-     ((or (eq ev 'up) (eq ev ?\C-p)) (when level (tui-menus--move level -1)) nil)
+      (turbo-menus--bar-hotkey (logand ev #x3fffff)))
+     ((or (memq ev '(escape)) (eq ev ?\e) (eq ev ?\C-g)) (turbo-menus--escape))
+     ((or (eq ev 'down) (eq ev ?\C-n)) (when level (turbo-menus--move level 1)) nil)
+     ((or (eq ev 'up) (eq ev ?\C-p)) (when level (turbo-menus--move level -1)) nil)
      ((or (eq ev 'right) (eq ev ?\C-f))
-      (if (and item (tui-menus--selectable-p item) (plist-get item :submenu))
-          (tui-menus--activate level idx)
-        (tui-menus--bar-step 1))
+      (if (and item (turbo-menus--selectable-p item) (plist-get item :submenu))
+          (turbo-menus--activate level idx)
+        (turbo-menus--bar-step 1))
       nil)
      ((or (eq ev 'left) (eq ev ?\C-b))
-      (if (cdr tui-menus--stack) (tui-menus--pop) (tui-menus--bar-step -1))
+      (if (cdr turbo-menus--stack) (turbo-menus--pop) (turbo-menus--bar-step -1))
       nil)
      ((or (memq ev '(return)) (eq ev ?\r) (eq ev ?\s))
-      (and idx (tui-menus--activate level idx)))
-     ((and (characterp ev) (> ev 32) (< ev 127)) (tui-menus--jump ev) nil))))
+      (and idx (turbo-menus--activate level idx)))
+     ((and (characterp ev) (> ev 32) (< ev 127)) (turbo-menus--jump ev) nil))))
 
-(defun tui-menus--release ()
-  (pcase (tui-menus--pointer-hit)
+(defun turbo-menus--release ()
+  (pcase (turbo-menus--pointer-hit)
     (`(,level ,idx)
      (cond
       ((null idx) nil)
       ((keywordp idx) nil)
-      ((eq level tui-menus--bar)
-       (let ((item (nth idx (tui-menus--level-items level))))
-         (when (and (tui-menus--selectable-p item) (plist-get item :command))
+      ((eq level turbo-menus--bar)
+       (let ((item (nth idx (turbo-menus--level-items level))))
+         (when (and (turbo-menus--selectable-p item) (plist-get item :command))
            (cons 'run (cons (plist-get item :event) (plist-get item :command))))))
-      (t (tui-menus--activate level idx))))
+      (t (turbo-menus--activate level idx))))
     (_ 'exit)))
 
-(defun tui-menus--event (ev)
+(defun turbo-menus--event (ev)
   (cond
    ((and (consp ev) (memq (event-basic-type ev) '(mouse-1 mouse-2 mouse-3))
          (not (memq 'down (event-modifiers ev))))
-    (tui-menus--release))
+    (turbo-menus--release))
    ((and (consp ev) (memq (event-basic-type ev) '(wheel-up wheel-down mouse-4 mouse-5)))
-    (when-let* ((level (or (car (tui-menus--pointer-hit)) (tui-menus--current))))
-      (tui-menus--scroll level (if (memq (event-basic-type ev) '(wheel-down mouse-5)) 1 -1)))
+    (when-let* ((level (or (car (turbo-menus--pointer-hit)) (turbo-menus--current))))
+      (turbo-menus--scroll level (if (memq (event-basic-type ev) '(wheel-down mouse-5)) 1 -1)))
     nil)
    ((consp ev) nil)
-   (t (tui-menus--key ev))))
+   (t (turbo-menus--key ev))))
 
-(defun tui-menus--loop ()
+(defun turbo-menus--loop ()
   (let (last-pos result)
     (while (not result)
-      (unless (eq (selected-frame) tui-menus--parent)
-        (select-frame tui-menus--parent 'norecord))
-      (let ((ev (read-event nil nil tui-menus--poll))
+      (unless (eq (selected-frame) turbo-menus--parent)
+        (select-frame turbo-menus--parent 'norecord))
+      (let ((ev (read-event nil nil turbo-menus--poll))
             (pos (mouse-absolute-pixel-position)))
         (when (and pos (not (equal pos last-pos)))
           (setq last-pos pos)
-          (tui-menus--hover))
-        (when ev (setq result (tui-menus--event ev)))))
+          (turbo-menus--hover))
+        (when ev (setq result (turbo-menus--event ev)))))
     result))
 
 ;;; Entry point
 
-(defun tui-menus--bar-hotkeys (items)
+(defun turbo-menus--bar-hotkeys (items)
   "Return the hotkey letter position in each label of ITEMS.
 Each entry is the position of a unique letter, or nil if none."
   (let (used)
@@ -627,54 +627,54 @@ Each entry is the position of a unique letter, or nil if none."
                 pos))
             items)))
 
-(defun tui-menus--bar-level (items)
-  (let* ((parent tui-menus--parent)
+(defun turbo-menus--bar-level (items)
+  (let* ((parent turbo-menus--parent)
          (offset 0)
-         (hotkeys (tui-menus--bar-hotkeys items))
+         (hotkeys (turbo-menus--bar-hotkeys items))
          (spans (mapcar (lambda (it)
-                          (let* ((len (+ (* 2 tui-menus--bar-padding) (string-width (plist-get it :label))))
+                          (let* ((len (+ (* 2 turbo-menus--bar-padding) (string-width (plist-get it :label))))
                                  (span (cons (1+ offset) (+ 1 offset len))))
                             (setq offset (+ offset len))
                             span))
                         items))
-         (pad (make-string tui-menus--bar-padding ?\s))
+         (pad (make-string turbo-menus--bar-padding ?\s))
          (text (apply #'concat
                       (cl-mapcar (lambda (it pos)
                                    (let ((label (copy-sequence (plist-get it :label))))
                                      (when pos
-                                       (add-text-properties pos (1+ pos) '(face tui-menus-hotkey) label))
+                                       (add-text-properties pos (1+ pos) '(face turbo-menus-hotkey) label))
                                      (concat pad label pad)))
                                  items hotkeys)))
          (line (concat text (make-string (max 0 (- (frame-width parent) (string-width text))) ?\s)))
-         (level (tui-menus--make-level 'bar (list line) items 0 0 spans (frame-native-width parent))))
-    (setf (tui-menus--level-hotkeys level)
+         (level (turbo-menus--make-level 'bar (list line) items 0 0 spans (frame-native-width parent))))
+    (setf (turbo-menus--level-hotkeys level)
           (cl-mapcar (lambda (it pos) (and pos (downcase (aref (plist-get it :label) pos))))
                      items hotkeys))
     level))
 
-(defun tui-menus--bar-hotkey (char)
+(defun turbo-menus--bar-hotkey (char)
   "Open the top-level menu whose hotkey is CHAR; return nil."
-  (when-let* ((idx (cl-position (downcase char) (tui-menus--level-hotkeys tui-menus--bar))))
-    (when (tui-menus--selectable-p (nth idx (tui-menus--level-items tui-menus--bar)))
-      (tui-menus--bar-select idx t)))
+  (when-let* ((idx (cl-position (downcase char) (turbo-menus--level-hotkeys turbo-menus--bar))))
+    (when (turbo-menus--selectable-p (nth idx (turbo-menus--level-items turbo-menus--bar)))
+      (turbo-menus--bar-select idx t)))
   nil)
 
-(defun tui-menus--top-items (keymap)
-  (let* ((items (tui-menus--items-of keymap))
+(defun turbo-menus--top-items (keymap)
+  (let* ((items (turbo-menus--items-of keymap))
          (final (and (boundp 'menu-bar-final-items) menu-bar-final-items)))
     (append (seq-remove (lambda (it) (memq (plist-get it :event) final)) items)
             (delq nil (mapcar (lambda (ev) (seq-find (lambda (it) (eq (plist-get it :event) ev)) items))
                               final)))))
 
 ;;;###autoload
-(defun tui-menus-open (&optional keymap)
+(defun turbo-menus-open (&optional keymap)
   "Open a terminal-style drop-down menu bar built from KEYMAP in child frames.
 KEYMAP defaults to the current menu bar. This only works for GUI mode."
   (interactive)
-  (unless (display-graphic-p) (user-error "tui-menus needs a graphical frame"))
+  (unless (display-graphic-p) (user-error "turbo-menus needs a graphical frame"))
   (run-hooks 'menu-bar-update-hook)
-  (tui-menus--sync-faces)
-  (let ((result (tui-menus--modal keymap)))
+  (turbo-menus--sync-faces)
+  (let ((result (turbo-menus--modal keymap)))
     (when (eq (car-safe result) 'run)
       (let ((event (cadr result))
             (command (cddr result)))
@@ -686,26 +686,26 @@ KEYMAP defaults to the current menu bar. This only works for GUI mode."
             (call-interactively command)
           (funcall command))))))
 
-(defun tui-menus--modal (keymap)
+(defun turbo-menus--modal (keymap)
   "Run the menu loop for KEYMAP and return its result.
 All frames and the dynamic state are gone again when this returns."
-  (let* ((tui-menus--parent (let ((f (selected-frame)))
-                              (while (frame-parent f) (setq f (frame-parent f)))
-                              f))
-         (tui-menus--keys-cache (make-hash-table :test 'eq))
-         (tui-menus--bar nil)
-         (tui-menus--stack nil)
-         (items (tui-menus--top-items (or keymap (menu-bar-keymap)))))
+  (let* ((turbo-menus--parent (let ((f (selected-frame)))
+				(while (frame-parent f) (setq f (frame-parent f)))
+				f))
+         (turbo-menus--keys-cache (make-hash-table :test 'eq))
+         (turbo-menus--bar nil)
+         (turbo-menus--stack nil)
+         (items (turbo-menus--top-items (or keymap (menu-bar-keymap)))))
     (when items
       (unwind-protect
           (progn
-            (select-frame-set-input-focus tui-menus--parent)
-            (setq tui-menus--bar (tui-menus--bar-level items))
-            (tui-menus--bar-select 0 t)
-            (track-mouse (tui-menus--loop)))
-        (mapc #'tui-menus--delete-level tui-menus--stack)
-        (when tui-menus--bar (tui-menus--delete-level tui-menus--bar))))))
+            (select-frame-set-input-focus turbo-menus--parent)
+            (setq turbo-menus--bar (turbo-menus--bar-level items))
+            (turbo-menus--bar-select 0 t)
+            (track-mouse (turbo-menus--loop)))
+        (mapc #'turbo-menus--delete-level turbo-menus--stack)
+        (when turbo-menus--bar (turbo-menus--delete-level turbo-menus--bar))))))
 
-(provide 'tui-menus)
+(provide 'turbo-menus)
 
-;;; tui-menus.el ends here
+;;; turbo-menus.el ends here
