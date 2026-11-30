@@ -377,7 +377,7 @@ If `consult-ripgrep' is available, also replace Recursive Grep, Grep and
 project search with it. If `ghostel' is available, add a terminal entry."
   (dolist (key '(games separator-games gnus rmail compose-mail directory-search
                        browse-web separator-net encryption-decryption
-                       separator-encryption-decryption ede semantic))
+                       separator-encryption-decryption ede semantic calendar simple-calculator shell-commands))
     (define-key global-map (vector 'menu-bar 'tools key) nil t))
   (when (fboundp 'consult-ripgrep)
     (define-key global-map [menu-bar tools rgrep] nil t)
@@ -393,7 +393,24 @@ project search with it. If `ghostel' is available, add a terminal entry."
                         [ghostel ghostel
                                  :label "Terminal (Ghostel)"
                                  :help "Start a ghostel terminal"]
-                        'shell-commands)))
+                        'compile)
+    (easy-menu-add-item global-map '(menu-bar tools)
+			[erc-tls erc-tls :label "IRC (erc)"
+				 :hrelp "Start an IRC session"]
+			'calc))
+  (easy-menu-add-item global-map '(menu-bar tools)
+                      [my-dired my-menu-dired-here
+                                :label "Dired (Current Directory)"
+                                :help "Open Dired in the current directory"])
+  (easy-menu-add-item global-map '(menu-bar tools)
+                      [my-speedbar speedbar
+                                   :label "Speedbar"
+                                   :help "Show or hide the speedbar frame"]))
+
+(defun my-menu-dired-here ()
+  "Open Dired in the current buffer's directory."
+  (interactive)
+  (dired default-directory))
 
 ;;; File
 
@@ -410,7 +427,7 @@ Drop Visit New File, Insert File and Recover Crashed Session; put Open
 File on top. If `consult-recent-file' is available, replace the recentf
 Open Recent submenu with a minibuffer Open Recent entry; otherwise the
 stock submenu stays."
-  (dolist (key '(new-file insert-file recover-session))
+  (dolist (key '(new-file insert-file recover-session open-directory project-dired))
     (define-key global-map (vector 'menu-bar 'file key) nil t))
   (when (fboundp 'consult-recent-file)
     (define-key global-map [menu-bar file Open\ Recent] nil t)
@@ -429,7 +446,21 @@ stock submenu stays."
       (setcdr file-map (delq entry (cdr file-map)))
       (setcdr head (cons entry (cdr head)))))
   (dolist (key '(separator-window separator-tab separator-frame))
-    (define-key global-map (vector 'menu-bar 'file key) nil t)))
+    (define-key global-map (vector 'menu-bar 'file key) nil t))
+  (my-menu--move-options-to-file))
+
+(defun my-menu--move-options-to-file ()
+  "Move the whole Options menu into a submenu of File, above Quit.
+The Options keymap is shared, so packages that add entries to it still
+reach the visible submenu."
+  (let ((options (lookup-key global-map [menu-bar options]))
+        (file-map (lookup-key global-map [menu-bar file])))
+    (when (keymapp options)
+      (define-key global-map [menu-bar options] nil t)
+      (define-key-after file-map [separator-options] '(menu-item "--") 'print)
+      (define-key-after file-map [options]
+        `(menu-item "Settings" ,options :help "Customize Emacs options")
+        'separator-options))))
 
 ;;; Windows
 
