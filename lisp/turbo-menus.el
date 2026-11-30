@@ -99,6 +99,7 @@ the separators between groups are drawn, as full-width rules."
   kind frame buffer items index left top overlay spans
   body vis (offset 0) top-border bottom-border hotkeys)
 
+(defvar orderless-smart-case)
 (defvar turbo-menus--parent nil "Top-level frame the menus are children of.")
 (defvar turbo-menus--bar nil "The menu strip level.")
 (defvar turbo-menus--stack nil "Open drop-down levels, outermost first.")
@@ -633,9 +634,11 @@ list of item indices leading to the leaf."
                    (mapc #'turbo-menus--delete-level turbo-menus--stack)
                    (setq turbo-menus--stack nil)
                    (condition-case nil
-                       (completing-read "Menu: " table nil t)
+                       (let ((completion-ignore-case t)
+                             (orderless-smart-case nil))
+                         (completing-read "Menu: " table nil t))
                      (quit nil)))))
-    (if-let* ((path (cdr (assoc choice cands))))
+    (if-let* ((path (cdr (assoc-string choice cands t))))
         (turbo-menus--goto-path path)
       (turbo-menus--bar-select bar-idx t))))
 
