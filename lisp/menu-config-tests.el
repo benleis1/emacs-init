@@ -18,7 +18,7 @@
     ((menu-bar buffer)
      next-buffer previous-buffer)
     ((menu-bar edit)
-     mark-whole-buffer separator-search ,@(when (featurep 'ns) '(spell)) fill search
+     mark-whole-buffer separator-search fill search
      execute-extended-command)
     ((menu-bar tools)
      rgrep grep games separator-games gnus rmail compose-mail directory-search browse-web
@@ -26,7 +26,7 @@
      shell-commands project)
     ((menu-bar tools project)
      project-or-external-find-regexp project-find-regexp))
-  "Alist of (MENU-PATH . KEYS): stock entries menu-config.el removes, replaces or anchors on.\nThe Edit menu has a `spell' entry on NS builds only.")
+  "Alist of (MENU-PATH . KEYS): stock entries menu-config.el removes, replaces or anchors on.")
 
 (defconst menu-config-tests--stock-text-labels
   '("Center Line" "Center Region" "Center Paragraph" "Paragraph Indent" "Auto Fill")

@@ -4,7 +4,7 @@
 
 ;;; Commentary:
 
-;; Reorganizes six parts of the menu bar, motivated by the principles from kickingvegas/anju:
+;; Reorganizes seven parts of the menu bar, motivated by the principles from kickingvegas/anju:
 ;;
 ;; * File: drops Visit New File, Insert File and Recover Crashed Session, makes Open File… (always
 ;;   the minibuffer, never the GUI dialog) the top entry, and replaces the recentf Open Recent
@@ -14,12 +14,15 @@
 ;;   using consult-buffer for Switch to Buffer.
 ;; * Help: replaced wholesale with a short menu (manual in a new frame, documentation search,
 ;;   describe commands, tutorial, bug report) rather than patched entry by entry.
-;; * Edit: groups scattered editing commands into Select, Rectangle, Registers, Transpose,
-;;   Whitespace, Lines, Delete and Transform Text submenus, adds Duplicate, Align Regexp, Indent Region and
-;;   Comment/Uncomment, and points file search at consult-ripgrep.
-;; * Text: replaces the flat centering items with Center and Fill submenus.
+;; * Edit: adds Duplicate, Select and Delete submenus and Word Count, drops Execute Command, and
+;;   points file search at consult-ripgrep.
+;; * Transform: a new menu after Edit that groups Rectangle, Transpose, Whitespace, Lines and Case
+;;   submenus with Align Regexp, Indent Region and Comment/Uncomment.  Unlike Text, which exists
+;;   only in `text-mode' buffers, it is global, so these commands stay available when editing code.
+;; * Text: replaces the flat centering items with Center and Fill submenus (`text-mode' buffers only).
 ;; * Tools: removes Games, mail, news, web browsing, encryption, EDE and Semantic entries, replaces
-;;   Grep and project search with consult-ripgrep, and adds a ghostel terminal entry.
+;;   Grep and project search with consult-ripgrep, and adds a Registers submenu and a ghostel
+;;   terminal entry.
 ;;
 ;; # Screenshots
 ;;
@@ -161,7 +164,7 @@ add entries to it still reach the visible menu."
 ;;; Edit
 
 (easy-menu-define my-rectangle-menu nil
-  "Rectangle submenu of the Edit menu."
+  "Rectangle submenu of the Transform menu."
   '("Rectangle"
     ["Cut" kill-rectangle :enable (and (use-region-p) (not buffer-read-only))
      :help "Kill the rectangle"]
@@ -187,7 +190,7 @@ add entries to it still reach the visible menu."
      :help "Delete whitespace in each line of the rectangle"]))
 
 (easy-menu-define my-registers-menu nil
-  "Registers submenu of the Edit menu."
+  "Registers submenu of the Tools menu."
   '("Registers"
     ["Copy Region to Register…" copy-to-register :enable (use-region-p)
      :help "Save the region in a register"]
@@ -216,7 +219,7 @@ add entries to it still reach the visible menu."
     ["List Registers" list-registers :help "Display a list of all nonempty registers"]))
 
 (easy-menu-define my-transpose-menu nil
-  "Transpose submenu of the Edit menu."
+  "Transpose submenu of the Transform menu."
   '("Transpose"
     :visible (not buffer-read-only)
     ["Characters" transpose-chars :help "Swap the characters around point"]
@@ -228,7 +231,7 @@ add entries to it still reach the visible menu."
     ["Balanced Expressions" transpose-sexps :help "Swap the balanced expressions around point"]))
 
 (easy-menu-define my-whitespace-menu nil
-  "Whitespace submenu of the Edit menu."
+  "Whitespace submenu of the Transform menu."
   '("Whitespace"
     :visible (not buffer-read-only)
     ["Join Line" join-line :help "Join this line to the previous one"]
@@ -241,7 +244,7 @@ add entries to it still reach the visible menu."
     ["Whitespace Cleanup" whitespace-cleanup :help "Clean up whitespace problems in the buffer"]))
 
 (easy-menu-define my-lines-menu nil
-  "Lines submenu of the Edit menu."
+  "Lines submenu of the Transform menu."
   '("Lines"
     :visible (not buffer-read-only)
     ["Flush Lines…" flush-lines :help "Delete lines containing matches for a regexp"]
@@ -271,19 +274,18 @@ add entries to it still reach the visible menu."
      :help "Kill up to, but not including, the next occurrence of a character"]
     ["Zap to…" zap-to-char :help "Kill up to and including the next occurrence of a character"]))
 
-(easy-menu-define my-transform-text-menu nil
-  "Transform Text submenu of the Edit menu."
-  '("Transform Text"
+(easy-menu-define my-case-menu nil
+  "Case submenu of the Transform menu."
+  '("Case"
     :visible (not buffer-read-only)
     ["Make Upper Case" upcase-region :enable (use-region-p)]
     ["Make Lower Case" downcase-region :enable (use-region-p)]
     ["Capitalize" capitalize-region :enable (use-region-p)]))
 
 (defun my-menu-reconfigure-edit ()
-  "Add grouped editing submenus and line commands to the Edit menu.
-The stock Fill item is hidden in `text-mode' buffers, where the Text
-menu has a Fill submenu. Search in Files uses `consult-ripgrep' if
-available, else the stock entry stays."
+  "Add Duplicate, Select, Delete and Word Count to Edit; drop Execute Command.
+Fill is hidden in `text-mode' buffers, where Text has its own.
+Search in Files uses `consult-ripgrep' if available."
   (easy-menu-add-item global-map '(menu-bar edit)
                       [duplicate-dwim duplicate-dwim
                                       :label "Duplicate"
@@ -291,49 +293,54 @@ available, else the stock entry stays."
                                       :visible (not buffer-read-only)]
                       'mark-whole-buffer)
   (easy-menu-add-item global-map '(menu-bar edit) my-select-menu 'separator-search)
+  (easy-menu-add-item global-map '(menu-bar edit) my-delete-menu 'separator-search)
   (when (fboundp 'consult-ripgrep)
     (define-key global-map [menu-bar edit search project-search]
                 '(menu-item "Search in Files…" consult-ripgrep
                             :help "Search files in the project or current directory with ripgrep")))
-  ;; Only NS builds have a Spell entry in the Edit menu; elsewhere anchor on the entry that follows it.
-  (let ((spell-anchor (if (assq 'spell (cdr (lookup-key global-map [menu-bar edit])))
-                          'spell
-                        'execute-extended-command)))
-    (dolist (item
-             (list my-rectangle-menu
-                   my-registers-menu
-                   my-transpose-menu
-                   my-whitespace-menu
-                   my-lines-menu
-                   my-delete-menu
-                   "--"
-                   my-transform-text-menu
-                   [align-regexp align-regexp
-                                 :label "Align Regexp…"
-                                 :help "Align the region using a rule read from the minibuffer"
-                                 :enable (use-region-p)
-                                 :visible (not buffer-read-only)]
-                   [indent-region indent-region
-                                  :label "Indent Region"
-                                  :help "Indent each nonblank line in the region"
-                                  :enable (use-region-p)
-                                  :visible (not buffer-read-only)]
-                   [comment-dwim comment-dwim
-                                 :label "Comment/Uncomment"
-                                 :help "Comment or uncomment the region or the current line"
-                                 :visible (not buffer-read-only)]
-                   "--"))
-      (easy-menu-add-item global-map '(menu-bar edit) item spell-anchor)))
   (easy-menu-add-item global-map '(menu-bar edit)
                       [count-words count-words
                                    :label "Word Count"
                                    :help "Count the words in the region, or in the buffer if no region is active"]
                       'execute-extended-command)
+  (define-key global-map [menu-bar edit execute-extended-command] nil t)
   (define-key global-map [menu-bar edit fill]
               '(menu-item "Fill" fill-region
                           :enable (and mark-active (not buffer-read-only))
                           :visible (not (derived-mode-p 'text-mode))
                           :help "Fill text in region to fit between left and right margin")))
+
+;;; Transform
+
+(defun my-menu-reconfigure-transform ()
+  "Add a Transform menu after Edit.
+Unlike the Text menu, which only exists in `text-mode' buffers, it is
+global, so these commands stay available when editing code."
+  (let ((map (make-sparse-keymap "Transform")))
+    (define-key-after global-map [menu-bar transform]
+      `(menu-item "Transform" ,map) 'edit)
+    (dolist (item (list my-rectangle-menu
+                        "--"
+                        my-transpose-menu
+                        my-whitespace-menu
+                        my-lines-menu
+                        my-case-menu
+                        "--"
+                        [align-regexp align-regexp
+                                      :label "Align Regexp…"
+                                      :help "Align the region using a rule read from the minibuffer"
+                                      :enable (use-region-p)
+                                      :visible (not buffer-read-only)]
+                        [indent-region indent-region
+                                       :label "Indent Region"
+                                       :help "Indent each nonblank line in the region"
+                                       :enable (use-region-p)
+                                       :visible (not buffer-read-only)]
+                        [comment-dwim comment-dwim
+                                      :label "Comment/Uncomment"
+                                      :help "Comment or uncomment the region or the current line"
+                                      :visible (not buffer-read-only)]))
+      (easy-menu-add-item global-map '(menu-bar transform) item))))
 
 ;;; Text
 
@@ -373,8 +380,8 @@ available, else the stock entry stays."
 
 (defun my-menu-reconfigure-tools ()
   "Remove mail, news, encryption, EDE, Semantic and Games from Tools.
-If `consult-ripgrep' is available, also replace Recursive Grep, Grep and
-project search with it. If `ghostel' is available, add a terminal entry."
+Add a Registers submenu.  Use `consult-ripgrep' for Grep and project
+search, and add a terminal entry, if each is available."
   (dolist (key '(games separator-games gnus rmail compose-mail directory-search
                        browse-web separator-net encryption-decryption
                        separator-encryption-decryption ede semantic calendar simple-calculator shell-commands))
@@ -398,6 +405,7 @@ project search with it. If `ghostel' is available, add a terminal entry."
 			[erc-tls erc-tls :label "IRC (erc)"
 				 :hrelp "Start an IRC session"]
 			'calc))
+  (easy-menu-add-item global-map '(menu-bar tools) my-registers-menu)
   (easy-menu-add-item global-map '(menu-bar tools)
                       [my-dired my-menu-dired-here
                                 :label "Dired (Current Directory)"
@@ -551,6 +559,7 @@ Place window, tab and frame commands there."
   (my-menu-reconfigure-windows)
   (my-menu-reconfigure-help)
   (my-menu-reconfigure-edit)
+  (my-menu-reconfigure-transform)
   (my-menu-reconfigure-text)
   (my-menu-reconfigure-tools))
 
