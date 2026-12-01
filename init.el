@@ -605,7 +605,7 @@
 	(bg-prose-block-contents bg-tab-bar)
 
 	;; Menu hotkeys in blue rather than the orange emphasis color
-	(fg-menu-hotkey blue-intense)
+	(fg-menu-hotkey red-intense)
 
 	;; I like a slightly bolder mode-line background
 	(bg-mode-line-active "gray75")
@@ -4109,6 +4109,21 @@ editable field."
     (with-eval-after-load 'org
       (add-to-list 'completion-preview-commands #'org-self-insert-command))
     (global-completion-preview-mode 1)))
+
+;;; ERC
+(defun my-erc-return ()
+  "Jump to the input line if point is above it, else send the line."
+  (interactive)
+  (if (< (point) (marker-position erc-input-marker))
+      (progn (goto-char (point-max))
+             (recenter -1))
+    (erc-send-current-line)))
+
+(use-package erc
+  :ensure nil
+  :defer t
+  :bind ( :map erc-mode-map
+          ("RET" . my-erc-return)))
 
 (my-profile-mark "config diagnostics")
 ;;; Config diagnostics
