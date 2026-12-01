@@ -95,8 +95,18 @@
 (ert-deftest turbo-menus-test/parse-button-radio-and-toggle ()
   (let ((on (turbo-menus--parse 'x '(menu-item "R" ignore :button (:radio . t))))
         (off (turbo-menus--parse 'x '(menu-item "T" ignore :button (:toggle . nil)))))
-    (should (equal (plist-get on :button) '(:type :radio :on t)))
-    (should (equal (plist-get off :button) '(:type :toggle :on nil)))))
+    (should (equal (plist-get on :button) '(:type :radio :form t :on t)))
+    (should (equal (plist-get off :button) '(:type :toggle :form nil :on nil)))))
+
+(ert-deftest turbo-menus-test/tab-steps-bar ()
+  (let (steps)
+    (cl-letf (((symbol-function 'turbo-menus--bar-step) (lambda (d) (push d steps)))
+              ((symbol-function 'turbo-menus--current) (lambda () nil)))
+      (turbo-menus--key 'tab)
+      (turbo-menus--key ?\t)
+      (turbo-menus--key 'backtab)
+      (turbo-menus--key 'S-iso-lefttab))
+    (should (equal (nreverse steps) '(1 1 -1 -1)))))
 
 (ert-deftest turbo-menus-test/parse-non-menu-entry-is-skipped ()
   (should-not (turbo-menus--parse 'x 'just-a-symbol))
@@ -268,3 +278,11 @@
                  '(2))))
 
 (provide 'turbo-menus-tests)
+
+(ert-deftest turbo-menus-test/activate-button-keeps-menu-open ()
+  (let* ((item (turbo-menus-tests--item :button '(:type :toggle :on nil)))
+         (level (turbo-menus--level-create :kind 'menu :items (list item)))
+         toggled)
+    (cl-letf (((symbol-function 'turbo-menus--toggle) (lambda (_l i) (setq toggled i))))
+      (should-not (turbo-menus--activate level 0))
+      (should (eql toggled 0)))))
