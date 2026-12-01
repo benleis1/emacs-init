@@ -389,7 +389,7 @@ search, and add a terminal entry, if each is available."
   (when (fboundp 'consult-ripgrep)
     (define-key global-map [menu-bar tools rgrep] nil t)
     (define-key global-map [menu-bar tools grep]
-                '(menu-item "Search Files (Ripgrep)…" consult-ripgrep
+                '(menu-item "Search Files (Ripgrep)..." consult-ripgrep
                             :help "Search files under a directory with ripgrep"))
     (define-key global-map [menu-bar tools project project-or-external-find-regexp] nil t)
     (define-key global-map [menu-bar tools project project-find-regexp]
