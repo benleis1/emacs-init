@@ -97,7 +97,7 @@ the separators between groups are drawn, as full-width rules."
 
 (cl-defstruct (turbo-menus--level (:constructor turbo-menus--level-create))
   kind frame buffer items index left top overlay spans
-  body vis (offset 0) top-border bottom-border hotkeys)
+  body vis (offset 0) top-border bottom-border hotkeys source)
 
 (defvar orderless-smart-case)
 (defvar turbo-menus--parent nil "Top-level frame the menus are children of.")
@@ -198,7 +198,8 @@ KEYS may be a string, a function or a form."
                                      (turbo-menus--eval (get binding 'menu-enable)))))
                    (button (let ((b (plist-get plist :button)))
                              (and (consp b)
-                                  (list :type (car b) :on (and (turbo-menus--eval (cdr b)) t))))))
+                                  (list :type (car b) :form (cdr b)
+                                        :on (and (turbo-menus--eval (cdr b)) t))))))
               (list :event event :label label :separator sep :submenu km
                     :command (and (not km) binding) :enabled (and enabled t) :button button
                     :keys (and (not sep) (not km)
@@ -227,7 +228,7 @@ That is a top border, one line per item, and a bottom border."
   (let* ((real (seq-remove (lambda (it) (plist-get it :separator)) items))
          (lw (apply #'max 1 (mapcar (lambda (it) (string-width (plist-get it :label))) real)))
          (kw (apply #'max 0 (mapcar (lambda (it) (string-width (or (plist-get it :keys) ""))) real)))
-         (marks (seq-some (lambda (it) (plist-get (plist-get it :button) :on)) real))
+         (marks (seq-some (lambda (it) (plist-get it :button)) real))
          (pad (make-string (if turbo-menus-border 1 2) ?\s))
          (lines
           (mapcar
@@ -451,24 +452,30 @@ Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
 (defun turbo-menus--open-submenu (level idx &optional select-first)
   (let* ((item (nth idx (turbo-menus--level-items level)))
          (frame (turbo-menus--level-frame level))
-         (win-top (nth 1 (window-pixel-edges (frame-root-window frame)))))
-    (turbo-menus--open-menu
-     (turbo-menus--submenu-items item)
-     (+ (turbo-menus--level-left level) (frame-pixel-width frame) (- (* (turbo-menus--edge-columns) (frame-char-width frame))))
-     (+ (turbo-menus--level-top level) win-top (* (- idx (turbo-menus--level-offset level)) (frame-char-height frame)))
-     (turbo-menus--level-left level)
-     select-first)))
+         (win-top (nth 1 (window-pixel-edges (frame-root-window frame))))
+         (new (turbo-menus--open-menu
+               (turbo-menus--submenu-items item)
+               (+ (turbo-menus--level-left level) (frame-pixel-width frame)
+                  (- (* (turbo-menus--edge-columns) (frame-char-width frame))))
+               (+ (turbo-menus--level-top level) win-top
+                  (* (- idx (turbo-menus--level-offset level)) (frame-char-height frame)))
+               (turbo-menus--level-left level)
+               select-first)))
+    (setf (turbo-menus--level-source new) (plist-get item :submenu))
+    new))
 
 (defun turbo-menus--open-bar-menu (idx &optional select-first)
   (let* ((bar turbo-menus--bar)
          (item (nth idx (turbo-menus--level-items bar)))
          (span (nth idx (turbo-menus--level-spans bar))))
     (when (plist-get item :submenu)
-      (turbo-menus--open-menu
-       (turbo-menus--submenu-items item)
-       (* (1- (car span)) (frame-char-width turbo-menus--parent))
-       (frame-char-height turbo-menus--parent)
-       nil select-first))))
+      (let ((new (turbo-menus--open-menu
+                  (turbo-menus--submenu-items item)
+                  (* (1- (car span)) (frame-char-width turbo-menus--parent))
+                  (frame-char-height turbo-menus--parent)
+                  nil select-first)))
+        (setf (turbo-menus--level-source new) (plist-get item :submenu))
+        new))))
 
 (defun turbo-menus--close-below (level)
   (when-let* ((tail (memq level turbo-menus--stack)))
@@ -568,9 +575,55 @@ Open a submenu, or return (run EVENT . COMMAND)."
                (turbo-menus--close-below level))
              (when (eq level (car (last turbo-menus--stack)))
                (turbo-menus--open-submenu level idx t)))
-            ((plist-get item :command)
-             (cons 'run (cons (plist-get item :event) (plist-get item :command))))
+            ((and (plist-get item :command) (plist-get item :button))
+             (turbo-menus--toggle level idx)
+             nil)
+            ((plist-get item :command) (turbo-menus--run-result item))
             (t 'exit)))))
+
+(defun turbo-menus--call (event command)
+  "Run COMMAND as if EVENT had selected it from a menu."
+  (when (symbolp event) (setq last-command-event event))
+  (when (symbolp command)
+    (setq this-command command
+          real-this-command command))
+  (if (commandp command)
+      (call-interactively command)
+    (funcall command)))
+
+(defun turbo-menus--button-message (item)
+  "Echo the state of button ITEM."
+  (let ((button (plist-get item :button)))
+    (message "%s: %s" (plist-get item :label)
+             (cond ((eq (plist-get button :type) :radio)
+                    (if (plist-get button :on) "selected" "unselected"))
+                   ((plist-get button :on) "on")
+                   (t "off")))))
+
+(defun turbo-menus--refresh (level)
+  "Re-read the items of drop-down LEVEL so button states are current."
+  (when-let* ((km (turbo-menus--level-source level))
+              (items (turbo-menus--items-of km))
+              ((= (length items) (length (turbo-menus--level-items level)))))
+    (let ((lines (turbo-menus--format-items items)))
+      (setf (turbo-menus--level-items level) items
+            (turbo-menus--level-body level) (butlast (cdr lines))
+            (turbo-menus--level-top-border level) (car lines)
+            (turbo-menus--level-bottom-border level) (car (last lines))))
+    (turbo-menus--render-text level)))
+
+(defun turbo-menus--toggle (level idx)
+  "Run the button item IDX of LEVEL, keeping the menu open."
+  (let ((item (nth idx (turbo-menus--level-items level))))
+    (condition-case err
+        (turbo-menus--call (plist-get item :event) (plist-get item :command))
+      (error (message "%s" (error-message-string err))))
+    (turbo-menus--refresh level)
+    (turbo-menus--button-message (nth idx (turbo-menus--level-items level)))))
+
+(defun turbo-menus--run-result (item)
+  "Return (run EVENT COMMAND . ITEM) for ITEM."
+  (cons 'run (cons (plist-get item :event) (cons (plist-get item :command) item))))
 
 (defun turbo-menus--current () (car (last turbo-menus--stack)))
 
@@ -662,6 +715,8 @@ list of item indices leading to the leaf."
       nil)
      ((or (memq ev '(return)) (eq ev ?\r) (eq ev ?\s))
       (and idx (turbo-menus--activate level idx)))
+     ((or (eq ev 'tab) (eq ev ?\t)) (turbo-menus--bar-step 1) nil)
+     ((memq ev '(backtab S-tab S-iso-lefttab iso-lefttab)) (turbo-menus--bar-step -1) nil)
      ((eq ev ?\\) (turbo-menus--search) nil)
      ((and (characterp ev) (> ev 32) (< ev 127)) (turbo-menus--jump ev) nil))))
 
@@ -674,7 +729,7 @@ list of item indices leading to the leaf."
       ((eq level turbo-menus--bar)
        (let ((item (nth idx (turbo-menus--level-items level))))
          (when (and (turbo-menus--selectable-p item) (plist-get item :command))
-           (cons 'run (cons (plist-get item :event) (plist-get item :command))))))
+           (turbo-menus--run-result item))))
       (t (turbo-menus--activate level idx))))
     (_ 'exit)))
 
@@ -768,15 +823,7 @@ KEYMAP defaults to the current menu bar. This only works for GUI mode."
   (turbo-menus--sync-faces)
   (let ((result (turbo-menus--modal keymap)))
     (when (eq (car-safe result) 'run)
-      (let ((event (cadr result))
-            (command (cddr result)))
-        (when (symbolp event) (setq last-command-event event))
-        (when (symbolp command)
-          (setq this-command command
-                real-this-command command))
-        (if (commandp command)
-            (call-interactively command)
-          (funcall command))))))
+      (turbo-menus--call (nth 1 result) (nth 2 result)))))
 
 (defun turbo-menus--modal (keymap)
   "Run the menu loop for KEYMAP and return its result.
