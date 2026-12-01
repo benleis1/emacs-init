@@ -1297,6 +1297,8 @@ also holds machine-local files (local.el and the like) that aren't ours."
     (dolist (file (directory-files (expand-file-name "lisp" my/repo-root) nil "\\.el\\'"))
       (let ((name (file-name-sans-extension file)))
         (unless (or (string-match-p "tests?\\'" name) (string-suffix-p "-theme" name)
+                    ;; turbo-menus is a standalone prototype, not yet wired into init.el.
+                    (equal name "turbo-menus")
                     (string-match-p (format "(\\(?:load\\|require\\)[ \t]+['\"]%s\\(?:\\.el\\)?[\"') ]"
                                             (regexp-quote name))
                                     init)

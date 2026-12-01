@@ -1465,8 +1465,10 @@ would otherwise resolve against the temp directory."
 
 ;; Automatically add the index menu entry for org and markdown modes. This will
 ;; also be available via the context menus
-(add-hook 'markdown-mode-hook 'imenu-add-menubar-index)
-(add-hook 'org-mode-hook 'imenu-add-menubar-index)
+(my-ignore
+ (add-hook 'markdown-mode-hook 'imenu-add-menubar-index))
+(my-ignore
+ (add-hook 'org-mode-hook 'imenu-add-menubar-index))
 
 ;; markdown-mode's own nested imenu index marks a heading's jump-to-self
 ;; entry with a literal "." leaf but I prefer the larger dot glyph for
