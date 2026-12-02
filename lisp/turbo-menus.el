@@ -320,7 +320,7 @@ column count."
                        (menu-bar-lines . 0) (tool-bar-lines . 0) (tab-bar-lines . 0)
                        (line-spacing . 0) (cursor-type . nil)
                        (left . ,left) (top . ,top) (width . ,(if width-px `(text-pixels . ,wpx) (/ wpx (frame-char-width parent)))) (height . ,(length lines))
-                       (visibility . t)))))
+                       (visibility . nil)))))
            (win (frame-root-window frame))
            (ov (with-current-buffer buf
                  (let ((o (make-overlay 1 1)))
@@ -340,6 +340,7 @@ column count."
              (dw (max 0 (- wpx (window-body-width win t))))
              (dh (max 0 (- hpx (window-body-height win t)))))
         (set-frame-size frame (+ (frame-pixel-width frame) dw) (+ hpx dh) t))
+      (make-frame-visible frame)
       (select-frame parent 'norecord)
       (turbo-menus--level-create :kind kind :frame frame :buffer buf :items items
 				 :left left :top top :overlay ov :spans spans))))
@@ -488,10 +489,11 @@ Past the right edge it flips to end at FLIP-ANCHOR, or slides left if nil."
     (setq turbo-menus--stack (butlast turbo-menus--stack))))
 
 (defun turbo-menus--bar-select (idx &optional select-first)
-  (mapc #'turbo-menus--delete-level turbo-menus--stack)
-  (setq turbo-menus--stack nil)
-  (turbo-menus--set-index turbo-menus--bar idx)
-  (turbo-menus--open-bar-menu idx select-first))
+  (let ((old turbo-menus--stack))
+    (setq turbo-menus--stack nil)
+    (turbo-menus--set-index turbo-menus--bar idx)
+    (prog1 (turbo-menus--open-bar-menu idx select-first)
+      (mapc #'turbo-menus--delete-level old))))
 
 (defun turbo-menus--bar-step (dir)
   (let* ((n (length (turbo-menus--level-items turbo-menus--bar)))
