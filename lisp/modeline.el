@@ -498,7 +498,12 @@ leading/trailing spaces, rather than relying on a single outer wrapper."
       (propertize (if (> lines 1)
                       (format " %dL:%dC " lines chars)
                     (format " %dC " chars))
-                  'face 'mode-line-emphasis))))
+                  'face 'mode-line-emphasis
+                  'help-echo (format "Selected region: %d line%s, %d character%s"
+                                     lines (if (= lines 1) "" "s")
+                                     chars (if (= chars 1) "" "s"))))))
+
+(defvar appt-mode-string)
 
 (defun my-modeline-segment-misc-info ()
   "Segment definition for miscellaneous info.
@@ -506,9 +511,12 @@ Whatever third-party packages (flycheck, etc.) publish via
 `mode-line-misc-info', except eglot's own bracketed text indicator is
 filtered out (non-destructively, via `remq'. since
 `my-modeline-segment-eglot' replaces it with a colorized rocket icon
-instead."
-  (my-modeline--render-dual
-   (remq (assq 'eglot--managed-mode mode-line-misc-info) mode-line-misc-info)))
+instead.
+The appointment countdown (`appt-mode-string') is only shown in the
+selected window."
+  (let ((appt-mode-string (and (mode-line-window-selected-p) appt-mode-string)))
+    (my-modeline--render-dual
+     (remq (assq 'eglot--managed-mode mode-line-misc-info) mode-line-misc-info))))
 
 (defun my-modeline-segment-eglot ()
   "Definition of the the eglot segment.
@@ -612,10 +620,11 @@ there are more than one."
   "Define the ghostel segment.
 A keyboard while any ghostel terminal waits for input, else a
 spinner while any is running a command (per its OSC 133 shell
-integration). The tooltip lists the matching buffers."
+integration). The tooltip lists the matching buffers.
+Only shown in the selected window."
   (let ((waiting (my-modeline--ghostel-buffers-where 'my-ghostel-input-needed))
         (busy (my-modeline--ghostel-buffers-where 'ghostel--command-running)))
-    (when (or waiting busy)
+    (when (and (mode-line-window-selected-p) (or waiting busy))
       (propertize (if waiting (my-modeline-keyboard-icon) (my-modeline--busy-frame-icon))
                   'local-map my-modeline-ghostel-waiting-map
                   'help-echo (mapconcat
@@ -922,9 +931,10 @@ boot, so it is skipped."
 
 (defun my-modeline-segment-cpu ()
   "Whole-system CPU use in percent.
-Sampled every `my-modeline-cpu-interval' seconds."
+Sampled every `my-modeline-cpu-interval' seconds.
+Only shown in the selected window."
   (my-modeline--start-cpu-sampling-timer)
-  (when my-modeline--cpu-percent
+  (when (and (mode-line-window-selected-p) my-modeline--cpu-percent)
     (let* ((blocks "▁▂▃▄▅▆▇█")
            (idx (min (1- (length blocks))
                      (max 0 (/ (* my-modeline--cpu-percent (length blocks)) 100)))))

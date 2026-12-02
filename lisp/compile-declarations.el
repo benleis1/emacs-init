@@ -95,7 +95,7 @@
 (declare-function ediff-setup-windows-plain "ediff-wind")
 (defvar erc-input-marker)
 (declare-function erc-send-current-line "erc")
-
+(defvar erc-track-exclude-types)
 ;; org
 (declare-function org-element--property "org-element-ast")
 (defvar org-capture-templates)
