@@ -93,6 +93,8 @@
 (declare-function ediff-next-difference "ediff-util")
 (declare-function ediff-previous-difference "ediff-util")
 (declare-function ediff-setup-windows-plain "ediff-wind")
+(defvar erc-input-marker)
+(declare-function erc-send-current-line "erc")
 
 ;; org
 (declare-function org-element--property "org-element-ast")
