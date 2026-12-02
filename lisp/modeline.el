@@ -395,10 +395,12 @@ Rebuilt fresh on every call so the help text is accurate"
                 'local-map mode-line-buffer-identification-keymap)))
 
 (defun my-modeline-segment-buffer-info ()
-  "Buffer icon/state badge, followed by the buffer name.
+  "Buffer icon/state badge, the ERC live circle if any, then the buffer name.
 No extra pad on the left since the badge's own colored chip (see
 `my-modeline--buffer-icon') already starts with a 1-space inset."
   (concat (my-modeline--icon-badge)
+          (when-let* ((live (my-modeline-segment-erc-live)))
+            (concat live " "))
           (format-mode-line (my-modeline--buffer-id))))
 
 (defun my-modeline-segment-remote-host ()
@@ -640,6 +642,33 @@ integration). The tooltip lists the matching buffers."
 (with-eval-after-load 'ghostel
   (add-hook 'ghostel-command-start-functions #'my-modeline--refresh-tabs-and-modeline)
   (add-hook 'ghostel-command-finish-functions #'my-modeline--refresh-tabs-and-modeline))
+
+(defvar erc-server-connected)
+(defvar erc-channel-users)
+(declare-function erc-server-process-alive "erc-backend")
+(declare-function erc-default-target "erc")
+(declare-function erc-channel-p "erc")
+
+(defun my-modeline--erc-channel-live-p ()
+  "Non-nil if the current ERC buffer is a connected, joined channel."
+  (and (erc-server-process-alive)
+       erc-server-connected
+       (hash-table-p erc-channel-users)
+       (> (hash-table-count erc-channel-users) 0)))
+
+(defun my-modeline-segment-erc-live ()
+  "Circle glyph showing whether this ERC channel is live.
+Green (`success') when connected and joined, red (`error') otherwise.
+Only shown in ERC channel buffers."
+  (when (and (derived-mode-p 'erc-mode)
+             (erc-channel-p (erc-default-target)))
+    (let ((live (my-modeline--erc-channel-live-p)))
+      (propertize (or (my-modeline-icon-safe #'nerd-icons-mdicon "nf-md-circle") "●")
+                  'face (if live 'success 'error)
+                  'mouse-face 'mode-line-highlight
+                  'help-echo (if live
+                                 "ERC channel is live: connected and joined"
+                               "ERC channel is not live: disconnected, parted or kicked")))))
 
 (defun my-modeline-segment-modes ()
   "Definition for the Emacs mode segment.
@@ -1419,17 +1448,16 @@ stale."
                             (list :line-width my-modeline-box-line-width :color bg))))))
 
 (defun my-modeline--zoom-frac (amount)
-  "Fraction (0.0-1.0) along the zoom slider's track for AMOUNT, a
-`text-scale-mode-amount' value, clamped to `my-modeline-zoom-min'/`-max'."
+  "Calculate the fraction (0.0-1.0) along the zoom slider's track for AMOUNT.
+a `text-scale-mode-amount' value, clamped to `my-modeline-zoom-min'/`-max'."
   (/ (float (- (max my-modeline-zoom-min (min my-modeline-zoom-max amount))
                my-modeline-zoom-min))
      (float (- my-modeline-zoom-max my-modeline-zoom-min))))
 
 (defun my-modeline--zoom-amount-at-x (x)
-  "Map X, a pixel offset into the slider's track span (0 at its left
-edge, `my-modeline-zoom-track-width' at its right), to the
-`text-scale-mode-amount' integer it represents, clamped to
-`my-modeline-zoom-min'/`-max'."
+  "Map X, a pixel offset into the slider's track span.
+(0 at its left edge, `my-modeline-zoom-track-width' at its right), to the
+`text-scale-mode-amount' integer it represents."
   (let ((frac (max 0.0 (min 1.0 (/ (float x) my-modeline-zoom-track-width)))))
     (round (+ my-modeline-zoom-min (* frac (- my-modeline-zoom-max my-modeline-zoom-min))))))
 
