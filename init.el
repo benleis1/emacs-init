@@ -817,9 +817,9 @@ The modeline glyphs are blended to match. Change it with `setopt' or
 
   ;; Add dividers on the right and bottom
   (setq window-divider-default-places t)
-  ;; Set the width of the dividers to 8 pixels
+  ;; Set the width of the dividers. Thicker for vertical.
   (setq window-divider-default-right-width 8
-	window-divider-default-bottom-width 1)
+	window-divider-default-bottom-width 4)
   (window-divider-mode 1)
 
   ;; Draw tooltips directly - they look better
@@ -4110,7 +4110,7 @@ editable field."
       (add-to-list 'completion-preview-commands #'org-self-insert-command))
     (global-completion-preview-mode 1)))
 
-;;; ERC
+;;; EEC
 (defun my-erc-return ()
   "Jump to the input line if point is above it, else send the line."
   (interactive)
@@ -4123,7 +4123,12 @@ editable field."
   :ensure nil
   :defer t
   :bind ( :map erc-mode-map
-          ("RET" . my-erc-return)))
+          ("RET" . my-erc-return))
+  :config
+
+  ;; Suppressed message types.
+  (setq erc-track-exclude-types '("JOIN" "PART" "QUIT" "NICK" "MODE"))
+  (setq erc-hide-list '("JOIN" "PART" "QUIT")))
 
 (my-profile-mark "config diagnostics")
 ;;; Config diagnostics

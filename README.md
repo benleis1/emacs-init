@@ -306,10 +306,10 @@ Further writeups live in the docs directory:
   - [my-pixel-scroll-setup](#my-pixel-scroll-setup)
   - [my-before-save-hook](#my-before-save-hook)
   - [my-skip-large-files-stale-p](#my-skip-large-files-stale-p)
-- [backup and autosave.](#backup-and-autosave)
+- [Backup and autosave.](#backup-and-autosave)
 - [Dired](#dired)
 - [modeline](#modeline)
-- [Speedbar customization. This depends on modeline.](#speedbar-customization-this-depends-on-modeline)
+- [Speedbar customization.](#speedbar-customization)
 - [Global key bindings](#global-key-bindings)
 - [flyspell config](#flyspell-config)
   - [my-flyspell-prog-mode](#my-flyspell-prog-mode)
@@ -360,8 +360,8 @@ Further writeups live in the docs directory:
 - [Programming modes](#programming-modes)
   - [my-common-prog-mode-setup](#my-common-prog-mode-setup)
   - [Project.el settings.](#projectel-settings)
-    - [treesit-fold-range-java-imports](#treesit-fold-range-java-imports)
   - [treesit-fold - useful for folding things like imports in java](#treesit-fold---useful-for-folding-things-like-imports-in-java)
+    - [treesit-fold-range-java-imports](#treesit-fold-range-java-imports)
     - [treesit-fold-close-java-imports](#treesit-fold-close-java-imports)
     - [treesit-fold-summary-java](#treesit-fold-summary-java)
     - [context-menu-fold-line](#context-menu-fold-line)
@@ -391,6 +391,11 @@ Further writeups live in the docs directory:
     - [my-get-test-annotations](#my-get-test-annotations)
   - [flymake](#flymake)
     - [flymake-buffer-quit](#flymake-buffer-quit)
+    - [my-flymake--second-line-p](#my-flymake--second-line-p)
+    - [my-flymake--strip-indentation](#my-flymake--strip-indentation)
+    - [my-flymake--second-line-diags](#my-flymake--second-line-diags)
+    - [my-flymake-fix-all-second-line](#my-flymake-fix-all-second-line)
+    - [my-flymake-context-menu](#my-flymake-context-menu)
     - [my-flymake--backends](#my-flymake--backends)
     - [my-flymake--backend-report](#my-flymake--backend-report)
     - [my-flymake--princ-backend](#my-flymake--princ-backend)
@@ -416,7 +421,9 @@ Further writeups live in the docs directory:
 - [Snippets](#snippets)
 - [Wikimode](#wikimode)
 - [Consult navigation package](#consult-navigation-package)
-- [Configure the new builtin completion code in emacs 31.](#configure-the-new-builtin-completion-code-in-emacs-31)
+- [Configure builtin completion code in emacs 31.](#configure-builtin-completion-code-in-emacs-31)
+- [ERC](#erc)
+  - [my-erc-return](#my-erc-return)
 - [Config diagnostics](#config-diagnostics)
 - [Menu bar reorganization](#menu-bar-reorganization)
 - [Local.el loading](#localel-loading)
@@ -729,6 +736,9 @@ Specifically:
 	;; Wire it to the imenu highlight
 	(fg-hl-imenu  fg-hl-emphasis)
 
+	;; Hotkey letters in the tui-menus drop-down menus
+	(fg-menu-hotkey fg-hl-emphasis)
+
 	;; Use it also for current date
 	(date-now fg-hl-emphasis)
 
@@ -806,6 +816,9 @@ Specific folio theme overrides
 	(overline-heading-3 unspecified)
         (overline-heading-4 unspecified)
 	(bg-prose-block-contents bg-tab-bar)
+
+	;; Menu hotkeys in blue rather than the orange emphasis color
+	(fg-menu-hotkey red-intense)
 
 	;; I like a slightly bolder mode-line background
 	(bg-mode-line-active "gray75")
@@ -1196,6 +1209,11 @@ selections sorted first
 (savehist-mode)
 ```
 
+Remember the cursor position as well.
+```
+(save-place-mode)
+```
+
 Revert Dired and other buffers
 ```
 (customize-set-variable 'global-auto-revert-non-file-buffers t)
@@ -1238,8 +1256,8 @@ Switch focus to help windows when they come up and kill rather than bury them wh
 
 (my-profile-mark "backup and autosave")
 ```
-# backup and autosave.
-put old version in .saves under .emxacs.d and disable autosaves.
+# Backup and autosave.
+Put old version in .saves under .emxacs.d and disable autosaves.
 
 Define a directory for auto-save and backup files
 ```
@@ -1275,7 +1293,6 @@ alternative strategy - just turn off auto-save.
 ```
 (setq auto-save-default t)
 ```
-
 
 Zone / screensaver is whimsical but its built-in and lightweight,
 ```
@@ -1437,7 +1454,8 @@ Load all of my custom tab-line config.
 (tab-plus-mode 1)
 ```
 
-# Speedbar customization. This depends on modeline.
+# Speedbar customization.
+This depends on modeline being loaded first.
 ```
 (my-profile-mark "Speedbar config")
 (require 'speedbar-config)
@@ -1458,6 +1476,7 @@ Control + a number key which are closer than the function keys and not in use.
 (global-set-key (kbd "C-S-<tab>") 'tab-line-switch-to-prev-tab)
 (global-set-key (kbd "s-]") 'tab-plus-next-view)
 (global-set-key (kbd "s-[") 'tab-plus-prev-view)
+(global-set-key (kbd "C-c g") 'tab-plus-select-group)
 (global-set-key (kbd "C-c t") 'ghostel)
 ```
 
@@ -1890,8 +1909,10 @@ I've also adjusted the faces to scale these up quite a bit so they're more visib
 Automatically add the index menu entry for org and markdown modes. This will
 also be available via the context menus
 ```
-(add-hook 'markdown-mode-hook 'imenu-add-menubar-index)
-(add-hook 'org-mode-hook 'imenu-add-menubar-index)
+(my-ignore
+ (add-hook 'markdown-mode-hook 'imenu-add-menubar-index))
+(my-ignore
+ (add-hook 'org-mode-hook 'imenu-add-menubar-index))
 ```
 
 ## my-markdown-imenu-dot-glyph
@@ -2936,11 +2957,11 @@ running, otherwise a terminal icon."
   (setq name (string-replace "\u2003" " " name))
   (cond
    ((buffer-local-value 'my-ghostel-input-needed buffer)
-    (concat (my-modeline--keyboard-icon) "  " name))
+    (concat (my-modeline-keyboard-icon) "  " name))
    ((buffer-local-value 'ghostel--command-running buffer)
     (concat (my-modeline-busy-icon) "  " name))
    (t
-    (concat (when-let* ((icon (my-modeline--icon-safe
+    (concat (when-let* ((icon (my-modeline-icon-safe
                                #'nerd-icons-octicon "nf-oct-terminal")))
               (concat icon "  "))
             name))))
@@ -3057,10 +3078,11 @@ Set project boundary at the first build.gradle found as well
 (setopt project-vc-extra-root-markers '("build.gradle" "pom.xml"))
 ```
 
+## treesit-fold - useful for folding things like imports in java
+
 ### treesit-fold-range-java-imports
 >Fold the contiguous run of Java import declarations starting at NODE and OFFSET.
 
-## treesit-fold - useful for folding things like imports in java
 
 Java's grammar has no single node wrapping all the imports -- each
 import_declaration is just a sibling of the next, so folding on
@@ -4179,6 +4201,98 @@ The only action we do is close on click."
                         my-flymake-buffer-id-keymap)))
 ```
 
+### my-flymake--second-line-p
+>Return non-nil if DIAG is the second-line-indentation note.
+
+Right-click quick fixes in the diagnostics window for checkdoc's
+"Second line should not have indentation" note.
+```
+(defun my-flymake--second-line-p (diag)
+  "Return non-nil if DIAG is the second-line-indentation note."
+  (and diag
+       (string-match-p "Second line should not have indentation"
+                       (flymake-diagnostic-text diag))))
+```
+
+### my-flymake--strip-indentation
+>Delete the leading whitespace of the line DIAG points at.
+Return non-nil if anything was deleted.
+
+```
+(defun my-flymake--strip-indentation (diag)
+  "Delete the leading whitespace of the line DIAG points at.
+Return non-nil if anything was deleted."
+  (with-current-buffer (flymake-diagnostic-buffer diag)
+    (save-excursion
+      (goto-char (flymake-diagnostic-beg diag))
+      (forward-line 0)
+      (let ((start (point)))
+        (skip-chars-forward " \t")
+        (when (> (point) start)
+          (delete-region start (point))
+          t)))))
+```
+
+### my-flymake--second-line-diags
+>Return BUFFER's second-line diagnostics, last in the buffer first.
+
+```
+(defun my-flymake--second-line-diags (buffer)
+  "Return BUFFER's second-line diagnostics, last in the buffer first."
+  (with-current-buffer buffer
+    (sort (seq-filter #'my-flymake--second-line-p (flymake-diagnostics))
+          (lambda (a b) (> (flymake-diagnostic-beg a) (flymake-diagnostic-beg b))))))
+```
+
+### my-flymake-fix-all-second-line
+>Remove the docstring indentation on every flagged line of BUFFER.
+
+```
+(defun my-flymake-fix-all-second-line (buffer)
+  "Remove the docstring indentation on every flagged line of BUFFER."
+  (let ((fixed 0))
+    (with-current-buffer buffer
+      (undo-boundary)
+      (dolist (diag (my-flymake--second-line-diags buffer))
+        (when (my-flymake--strip-indentation diag)
+          (cl-incf fixed)))
+      (undo-boundary))
+    (message "Fixed %d docstring line%s" fixed (if (= fixed 1) "" "s"))))
+```
+
+### my-flymake-context-menu
+>Add the docstring quick fixes to MENU for a CLICK in a diagnostics buffer.
+
+```
+(defun my-flymake-context-menu (menu click)
+  "Add the docstring quick fixes to MENU for a CLICK in a diagnostics buffer."
+  (when-let* ((window (posn-window (event-start click)))
+              ((window-live-p window)))
+    (with-current-buffer (window-buffer window)
+      (when (and (derived-mode-p 'flymake-diagnostics-buffer-mode)
+                 (buffer-live-p flymake--diagnostics-buffer-source))
+        (let* ((source flymake--diagnostics-buffer-source)
+               (pos (posn-point (event-start click)))
+               (id (and pos (tabulated-list-get-id pos)))
+               (diag (and id (plist-get id :diagnostic)))
+               (count (length (my-flymake--second-line-diags source))))
+          (when (or (my-flymake--second-line-p diag) (> count 0))
+            (define-key-after menu [my-flymake-separator] '(menu-item "--"))
+            (when (my-flymake--second-line-p diag)
+              (define-key-after menu [my-flymake-fix-one]
+                `(menu-item "Fix: remove docstring indentation"
+                            ,(lambda () (interactive) (my-flymake--strip-indentation diag))
+                            :help "Strip the indentation from this docstring line")))
+            (when (> count 0)
+              (define-key-after menu [my-flymake-fix-all]
+                `(menu-item ,(format "Fix all %d in buffer" count)
+                            ,(lambda () (interactive) (my-flymake-fix-all-second-line source))
+                            :help "Strip the indentation from every flagged docstring line"))))))))
+  menu)
+
+(add-hook 'context-menu-functions #'my-flymake-context-menu 60)
+```
+
 Save space by not showing zero warn/error counter in the mode line
 ```
 (setq flymake-suppress-zero-counters t)
@@ -5002,7 +5116,7 @@ No key binding for now.
 
 (my-profile-mark "temptemp - try out new builtin completion")
 ```
-# Configure the new builtin completion code in emacs 31.
+# Configure builtin completion code in emacs 31.
 
 ```
 (when (> emacs-major-version 30)
@@ -5023,6 +5137,27 @@ No key binding for now.
     (with-eval-after-load 'org
       (add-to-list 'completion-preview-commands #'org-self-insert-command))
     (global-completion-preview-mode 1)))
+```
+
+# ERC
+
+## my-erc-return
+>Jump to the input line if point is above it, else send the line.
+
+```
+(defun my-erc-return ()
+  "Jump to the input line if point is above it, else send the line."
+  (interactive)
+  (if (< (point) (marker-position erc-input-marker))
+      (progn (goto-char (point-max))
+             (recenter -1))
+    (erc-send-current-line)))
+
+(use-package erc
+  :ensure nil
+  :defer t
+  :bind ( :map erc-mode-map
+          ("RET" . my-erc-return)))
 
 (my-profile-mark "config diagnostics")
 ```
