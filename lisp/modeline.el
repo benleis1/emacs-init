@@ -4,25 +4,21 @@
 
 ;; A small mode-line built directly out of stock Emacs mode-line machinery (`format-mode-line',
 ;; `mode-line-modes', `vc-mode', nerd-icons). Each segment is a plain function re-evaluated on every
-;; redisplay via `:eval', so there's no advice and no `enable-theme-functions' hook:
-;; theme-conditional rendering (the squared icon badge under the nano-like theme) just checks the
-;; live theme state each time it runs instead of being patched in and out when a theme
-;; (de)activates.
+;; redisplay via `:eval'. Theme-conditional rendering (the squared icon badge under the nano-like
+;; theme) just checks the live theme state each time it runs instead of being patched in and out
+;; when a theme (de)activates.
 ;;
-;; The result, `my-modeline-format', is an ordinary mode-line-format spec, so
-;; it works verbatim as either `mode-line-format' or `header-line-format':
+;; The result, `my-modeline-format', is an ordinary mode-line-format spec.
+;; It works verbatim as either `mode-line-format' or `header-line-format':
 ;;
 ;;   (setq-default mode-line-format my-modeline-format)     ; the default
 ;;   (setq-default header-line-format my-modeline-format)   ; or here instead
 ;;
 ;; Mouse clicks need this too: Emacs's own mode-line constructs are usually
-;; already dual-bound (`mode-line-buffer-identification-keymap' and
-;; `mode-line-modes' both carry bindings under the `mode-line' AND
-;; `header-line' event prefixes), but a few, like `vc-mode''s click-to-menu
+;; already dual-bound but a few, like `vc-mode''s click-to-menu
 ;; binding, only bind `mode-line'.  `my-modeline--render-dual' mirrors
 ;; whatever it finds onto both prefixes, and custom segments in this file
-;; build their keymaps dual-bound from the start -- so no segment cares which
-;; line it ends up displayed in.
+;; build their keymaps dual-bound from the start.
 ;;
 ;; # Design principles
 ;;
@@ -1466,21 +1462,14 @@ a `text-scale-mode-amount' value, clamped to `my-modeline-zoom-min'/`-max'."
 
 (defun my-modeline--zoom-amount-at-x (x)
   "Map X, a pixel offset into the slider's track span.
-(0 at its left edge, `my-modeline-zoom-track-width' at its right), to the
-`text-scale-mode-amount' integer it represents."
+Spans from  0 at its left edge to  `my-modeline-zoom-track-width' at its right."
   (let ((frac (max 0.0 (min 1.0 (/ (float x) my-modeline-zoom-track-width)))))
     (round (+ my-modeline-zoom-min (* frac (- my-modeline-zoom-max my-modeline-zoom-min))))))
 
 (defun my-modeline--zoom-absolute-x (posn)
-  "Absolute pixel x, relative to the whole zoom bar's left edge, for
-mouse position POSN landing on one of `my-modeline--zoom-bar''s three
-segments, or nil if POSN isn't over one of them. Each segment carries
-its own left-edge offset as the `my-modeline-zoom-origin' text property
-\(set when the bar was drawn), since `posn-object-x-y' reports pixel
-coordinates relative to whichever one of the three separately-propertized
-segments was actually clicked, not the bar as a whole -- mirroring how
-`mlscroll-mouse' adds back its own clicked segment's preceding width via
-`mlscroll-find-index' before calling `mlscroll-scroll-to'."
+  "Return the absolute pixel x, relative to the whole zoom bar's left edge.
+For mouse position POSN landing on one of zoom bar's three segments, or
+nil if POSN isn't over one of them."
   (let* ((str-pos (posn-string posn))
          (origin (and str-pos
                       (get-text-property (cdr str-pos) 'my-modeline-zoom-origin (car str-pos))))
@@ -1520,12 +1509,7 @@ non-movement event (the button release) ends the drag."
          (cons 'mouse-3 #'my-modeline-zoom-show-icon)
          (cons 'wheel-up #'my-modeline-zoom-in)
          (cons 'wheel-down #'my-modeline-zoom-out)))
-  "Keymap for the draggable track/thumb portion of
-`my-modeline-segment-zoom'. `down-mouse-1' is `my-modeline-zoom-mouse'
-\(click-to-set, then drag); `mouse-3' hands display back to the
-magnifying-glass icon (`my-modeline-zoom-show-icon'); wheel up/down step
-zoom in/out one `text-scale-mode-step' at a time, mirroring
-`mlscroll-mouse''s own wheel bindings.")
+  "Keymap for the draggable track/thumb portion of the zoom segment.")
 
 (defvar my-modeline-zoom-icon-map
   (my-modeline-mouse-map
@@ -1538,15 +1522,9 @@ zoom in/out one `text-scale-mode-step' at a time, mirroring
 as `my-modeline-zoom-map'.")
 
 (defun my-modeline--zoom-bar ()
-  "The draggable track+thumb portion of `my-modeline-segment-zoom': three
-adjacent stretchable space characters (before-thumb, thumb, after-thumb),
-sized by the buffer's current zoom via `my-modeline--zoom-frac' and
-colored via `my-modeline-zoom-track-face'/`-thumb-face' -- the same
-`display' `(space :width (N))' trick `mlscroll-mode-line' uses for its
-own scrollbar, so the bar needs no image/SVG support to draw or resize.
-Each segment's own left-edge pixel offset is recorded as its
-`my-modeline-zoom-origin' text property, for `my-modeline--zoom-absolute-x'
-to recover on click."
+  "Return the string for the draggable track+thumb portion of the zoom segment.
+Composed of three adjacent stretchable space characters (before-thumb,
+thumb, after-thumb),"
   (my-modeline--sync-zoom-faces)
   (let* ((frac (my-modeline--zoom-frac (if (bound-and-true-p text-scale-mode)
                                            text-scale-mode-amount
@@ -1566,28 +1544,18 @@ to recover on click."
     (propertize bar 'local-map my-modeline-zoom-map)))
 
 (defconst my-modeline-zoom-amount-width 2
-  "Fixed character width reserved for the digits/sign of the zoom amount
-text in `my-modeline-segment-zoom' (blank-padded on the left when the
-						 number is narrower, e.g. \" 3\" vs \"-12\"), so the slider itself doesn't
-shift left/right as the amount's digit count changes going from
-positive to negative or between one and two digits.")
+  "Fixed character width reserved for the digits/sign of the zoom amount.")
 
 (defun my-modeline--zoom-icon ()
-  "The magnifying-glass icon portion of `my-modeline-segment-zoom',
-shown instead of the draggable slider (`my-modeline--zoom-bar') until
-`mouse-1' switches to it (see `my-modeline-zoom-show-slider')."
+  "The magnifying-glass icon portion of zoom segment.
+It's shown instead of the draggable slider (`my-modeline--zoom-bar')
+until `mouse-1' switches to it."
   (or (my-modeline-icon-safe #'nerd-icons-faicon "nf-fa-magnifying_glass"
                              :face 'mode-line-emphasis)
       "?"))
 
 (defun my-modeline-segment-zoom ()
-  "The magnifying-glass icon (`my-modeline--zoom-icon') by default, or --
-after a `mouse-1' click on it -- the draggable slider
-\(`my-modeline--zoom-bar') for jumping straight to a zoom level (see
-`my-modeline-zoom-slider-active'), followed either way by the buffer's
-current zoom amount (see `text-scale-mode-amount') in a fixed-width
-field (see `my-modeline-zoom-amount-width'), blank when at its default
-of zero. Omitted (nil) in TUI Emacs."
+  "Return the whole zoom segment. GUI only since terminal doesn't have fonts."
   (when (display-graphic-p)
     (let ((amount (string-pad (if (bound-and-true-p text-scale-mode)
                                   (number-to-string text-scale-mode-amount)
@@ -1605,6 +1573,7 @@ of zero. Omitted (nil) in TUI Emacs."
 
 ;; Experimental use of header for the modeline
 (defun my-modeline-switch-to-header ()
+  "Experimental function that puts the modeline in the header."
   (set-face-attribute 'header-line nil :background "gray90")
   (setq-default header-line-format mode-line-format)
   (setq-default mode-line-format nil)
