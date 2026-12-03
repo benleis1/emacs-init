@@ -653,8 +653,26 @@ Frames that were showing VIEW get index FALLBACK (an index in the new list)."
     ;;    (message "prev %s to %s:%s" oldpos newpos new-view-name)
     (tab-plus-switch-view-by-name  new-view-name)))
 
+(defun tab-plus-switch-to-next-tab (&optional arg)
+  "Switch to the next ARGth tab, or the first tab if none is selected."
+  (interactive "p")
+  (let ((buffers (seq-keep (lambda (tab) (alist-get 'buffer tab))
+                           (funcall tab-line-tabs-function))))
+    (if (or (null buffers) (memq (current-buffer) buffers))
+        (tab-line-switch-to-next-tab last-nonmenu-event (or arg 1))
+      (switch-to-buffer (car buffers)))))
+
+(defun tab-plus-switch-to-prev-tab (&optional arg)
+  "Switch to the previous ARGth tab, or the last tab if none is selected."
+  (interactive "p")
+  (let ((buffers (seq-keep (lambda (tab) (alist-get 'buffer tab))
+                           (funcall tab-line-tabs-function))))
+    (if (or (null buffers) (memq (current-buffer) buffers))
+        (tab-line-switch-to-prev-tab last-nonmenu-event (or arg 1))
+      (switch-to-buffer (car (last buffers))))))
+
 ;; categorize a buffer's mode
-(defun tab-plus--buffer-mode (buffer-or-string)
+(defun tab-plus--buffer-mode(buffer-or-string)
   "Returns the major mode associated with a BUFFER-OR-STRING."
   (with-current-buffer buffer-or-string
     major-mode))

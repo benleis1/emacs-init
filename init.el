@@ -1148,8 +1148,8 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 (global-set-key (kbd "C-2") 'org-capture)
 (global-set-key (kbd "C-3") 'wikimode-toggle)
 (global-set-key (kbd "C-\\") 'ilist-plus-toggle)
-(global-set-key (kbd "C-<tab>") 'tab-line-switch-to-next-tab)
-(global-set-key (kbd "C-S-<tab>") 'tab-line-switch-to-prev-tab)
+(global-set-key (kbd "C-<tab>") 'tab-plus-switch-to-next-tab)
+(global-set-key (kbd "C-S-<tab>") 'tab-plus-switch-to-prev-tab)
 (global-set-key (kbd "s-]") 'tab-plus-next-view)
 (global-set-key (kbd "s-[") 'tab-plus-prev-view)
 (global-set-key (kbd "C-c g") 'tab-plus-select-group)
@@ -2151,12 +2151,13 @@ the terminal."
         (ghostel--send-event)
         (when next (push next unread-command-events)))))
 
-  (define-key ghostel-semi-char-mode-map (kbd "<escape>") #'my-ghostel-escape)
-
   ;; Let tab switching reach Emacs instead of being sent to the terminal.
-  ;; `setopt' runs the :set function that rebuilds the semi-char keymap.
+  ;; `setopt' runs the :set function that rebuilds the semi-char keymap,
+  ;; so bind <escape> only afterwards or the rebuild wipes it.
   (setopt ghostel-keymap-exceptions
           (append ghostel-keymap-exceptions '("C-<tab>" "C-S-<tab>")))
+
+  (define-key ghostel-semi-char-mode-map (kbd "<escape>") #'my-ghostel-escape)
 
   ;; Start new terminals in the current project's root, else the current directory.
   (define-advice ghostel (:around (fn &rest args) my-start-in-project-root)
