@@ -60,7 +60,7 @@
   (setq my-profiler-running (not my-profiler-running)))
 
 (defun my-profile-mark (name)
-  "Record that the init section NAME starts now, if --profile-init was given."
+  "Record that the init section NAME started now, if --profile-init was given."
   (when my-profile-init-p
     (push (list name (float-time)
                 (if (boundp 'use-package-statistics) (hash-table-count use-package-statistics) 0))
@@ -155,3 +155,5 @@
 (setq load-prefer-newer t)
 
 ;;; early-init.el ends here
+
+					; LocalWords:  init
