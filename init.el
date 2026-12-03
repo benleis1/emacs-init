@@ -2153,6 +2153,11 @@ the terminal."
 
   (define-key ghostel-semi-char-mode-map (kbd "<escape>") #'my-ghostel-escape)
 
+  ;; Let tab switching reach Emacs instead of being sent to the terminal.
+  ;; `setopt' runs the :set function that rebuilds the semi-char keymap.
+  (setopt ghostel-keymap-exceptions
+          (append ghostel-keymap-exceptions '("C-<tab>" "C-S-<tab>")))
+
   ;; Start new terminals in the current project's root, else the current directory.
   (define-advice ghostel (:around (fn &rest args) my-start-in-project-root)
     (let* ((project (project-current nil))
@@ -4110,7 +4115,7 @@ editable field."
       (add-to-list 'completion-preview-commands #'org-self-insert-command))
     (global-completion-preview-mode 1)))
 
-;;; EEC
+;;; ERC
 (defun my-erc-return ()
   "Jump to the input line if point is above it, else send the line."
   (interactive)
