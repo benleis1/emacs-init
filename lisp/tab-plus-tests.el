@@ -85,9 +85,50 @@ afterwards."
 
 ;;; `tab-plus-close-view-by-name'
 
-(ert-deftest tab-plus-test/close-view-errors-on-default ()
+(ert-deftest tab-plus-test/close-view-errors-on-last-view ()
   (tab-plus-tests--with-view-list (list (make-tab-plus-view :name "default")) 0
 				    (should-error (tab-plus-close-view-by-name "default"))))
+
+;; The first view is no longer special.
+(ert-deftest tab-plus-test/close-view-allows-closing-first-view ()
+  (tab-plus-tests--with-view-list
+   (list (make-tab-plus-view :name "default") (make-tab-plus-view :name "work")) 1
+   (tab-plus-close-view-by-name "default")
+   (should (equal (tab-plus-list-views) '("work")))
+   (should (eql (frame-parameter nil 'tab-line-sel-view) 0))))
+
+(ert-deftest tab-plus-test/close-current-view-selects-previous ()
+  (tab-plus-tests--with-view-list
+   (list (make-tab-plus-view :name "a") (make-tab-plus-view :name "b")
+         (make-tab-plus-view :name "c"))
+   1
+   (tab-plus-close-view-by-name "b")
+   (should (equal (tab-plus-list-views) '("a" "c")))
+   (should (eql (frame-parameter nil 'tab-line-sel-view) 0))))
+
+(ert-deftest tab-plus-test/close-earlier-view-keeps-current-selected ()
+  (tab-plus-tests--with-view-list
+   (list (make-tab-plus-view :name "a") (make-tab-plus-view :name "b")
+         (make-tab-plus-view :name "c"))
+   2
+   (tab-plus-close-view-by-name "a")
+   (should (equal (tab-plus-list-views) '("b" "c")))
+   (should (eql (frame-parameter nil 'tab-line-sel-view) 1))))
+
+;;; `tab-plus-rename-view'
+
+(ert-deftest tab-plus-test/rename-view-changes-name ()
+  (tab-plus-tests--with-view-list
+   (list (make-tab-plus-view :name "a") (make-tab-plus-view :name "b")) 0
+   (tab-plus-rename-view "a" "z")
+   (should (equal (tab-plus-list-views) '("z" "b")))))
+
+(ert-deftest tab-plus-test/rename-view-rejects-duplicate-and-empty ()
+  (tab-plus-tests--with-view-list
+   (list (make-tab-plus-view :name "a") (make-tab-plus-view :name "b")) 0
+   (should-error (tab-plus-rename-view "a" "b"))
+   (should-error (tab-plus-rename-view "a" ""))
+   (should-error (tab-plus-rename-view "nope" "x"))))
 
 (ert-deftest tab-plus-test/close-view-errors-when-name-not-found ()
   (tab-plus-tests--with-view-list (list (make-tab-plus-view :name "default")) 0

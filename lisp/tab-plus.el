@@ -98,9 +98,10 @@
 ;; ## Views
 ;;
 ;; A view is a buffer list plus a window layout, similar to a tab-bar tab.  The list of views is
-;; global, and each frame selects one of them.  The "default" view always exists and can't be
-;; closed.  A new view starts with just `*scratch*`.  Click *Views* in the filter row to see the
-;; views, click one to switch to it, or click `+' to create another.
+;; global, and each frame selects one of them.  Any view can be closed or renamed except that
+;; the last remaining view can't be closed.  A new view starts with just `*scratch*`.  Click
+;; *Views* in the filter row to see the views, click one to switch to it, or click `+' to create
+;; another.  Right-click a view and choose *Rename View* to rename it.
 ;;
 ;; ## Tear off tabs
 ;;
@@ -130,6 +131,7 @@
 ;; | tab-plus-switch-view-by-name | Pick a view with completion. |
 ;; | tab-plus-new-view, tab-plus-prompt-new-view | Create a view; the second prompts in the header line. |
 ;; | tab-plus-close-view-by-name | Close a view (the buffers stay open). |
+;; | tab-plus-rename-view | Rename a view. |
 ;; | tab-plus-list-views | Return the view names. |
 ;; | tab-plus-reorder-buffers-by-usage | Sort the view's tabs by most recent use. |
 ;; | tab-plus-select-filter-button | What the funnel does; toggles the filter row. |
@@ -472,10 +474,6 @@ views) are then left out of the desktop file."
     ;; `tab-plus-views' is rebuilt, so the index can briefly be out of range.
     (or (nth (or pos 0) tab-plus-views) (car tab-plus-views))))
 
-(defun tab-plus--default-view-p ()
-  "Return if the current view is the default one."
-  (equal (frame-parameter (window-frame) 'tab-line-sel-view)  0))
-
 ;; Save any state - currently just the window configuration but I expect to add more.
 (defun tab-plus--save-view-state ()
   "Save the current view state in memory."
@@ -580,7 +578,7 @@ views) are then left out of the desktop file."
 	      ((tab-plus-view-wstate new-view)
 	       (window-state-put (tab-plus-view-wstate new-view) (frame-root-window) 'safe)))))))
 
-;; Close a view and revert back to default
+;; Close a view; the last remaining view can't be closed
 (defun tab-plus-close-view-by-name (name)
   "Close the view named NAME."
   (interactive (list (completing-read "Close view: " (tab-plus-list-views))))
@@ -589,21 +587,51 @@ views) are then left out of the desktop file."
     (when (not closing-view)
       (error "No view was found named %s" name))
 
-    (when (equal (tab-plus-view-name closing-view) "default")
-      (error "You cannot close the default view"))
+    (when (< (length tab-plus-views) 2)
+      (error "You cannot close the last view"))
 
-    ;; temptemp
-    (message "Closing view %s" name)
+    (let* ((pos (cl-position closing-view tab-plus-views))
+           (fallback (if (> pos 0) (1- pos) 0)))
+      ;; switch to a neighbor if current is closing
+      (when (equal closing-view current-view)
+        (tab-plus-switch-view-by-name
+         (tab-plus-view-name (nth (if (> pos 0) (1- pos) 1) tab-plus-views))))
+      (tab-plus--remove-view closing-view fallback))))
 
-    ;; switch to default if current is closing
-    (when (equal closing-view current-view)
-      (progn
-	(tab-plus-switch-view-by-name "default")
-	(set-frame-parameter nil 'tab-line-sel-view 0)))
+(defun tab-plus--remove-view (view fallback &optional except-frame)
+  "Remove VIEW and fix up the view index of every frame but EXCEPT-FRAME.
+Frames that were showing VIEW get index FALLBACK (an index in the new list)."
+  (let ((pos (cl-position view tab-plus-views)))
+    (setq tab-plus-views (delq view tab-plus-views))
+    ;; Views are referenced by index, so fix up the frames.
+    (dolist (f (frame-list))
+      (unless (eq f except-frame)
+        (let ((sel (frame-parameter f 'tab-line-sel-view)))
+          (cond ((not (integerp sel)))
+                ((= sel pos) (set-frame-parameter f 'tab-line-sel-view fallback))
+                ((> sel pos) (set-frame-parameter f 'tab-line-sel-view (1- sel)))))))))
 
-    ;; Finally remove the closing-view from the view list
-    (setq tab-plus-views (remove closing-view tab-plus-views))
-    ))
+(defun tab-plus-rename-view (old-name new-name)
+  "Rename the view OLD-NAME to NEW-NAME."
+  (interactive
+   (let ((old (completing-read "Rename view: " (tab-plus-list-views) nil t
+                               (tab-plus-view-name (tab-plus-get-current-view)))))
+     (list old (read-string (format "Rename view %s to: " old) old))))
+  (let ((view (or (tab-plus--get-view-by-name old-name)
+                  (error "No view was found named %s" old-name))))
+    (when (string-empty-p new-name)
+      (error "A view name cannot be empty"))
+    (unless (equal old-name new-name)
+      (when (tab-plus--get-view-by-name new-name)
+        (error "View %s already exists" new-name))
+      (setf (tab-plus-view-name view) new-name)
+      ;; A tear-off frame is tied to its view by name.
+      (dolist (f (frame-list))
+        (when (equal (frame-parameter f 'tab-plus-tear-off-view) old-name)
+          (set-frame-parameter f 'tab-plus-tear-off-view new-name)
+          (set-frame-parameter f 'name new-name)))
+      (force-mode-line-update t)
+      (tab-line-force-update t))))
 
 (defun tab-plus-next-view()
   "Switch to the new view in the list."
@@ -782,14 +810,7 @@ shows it, and delete WINDOW if that was its only tab."
   (when-let* ((name (frame-parameter frame 'tab-plus-tear-off-view))
               (view (tab-plus--get-view-by-name name))
               (pos (cl-position view tab-plus-views)))
-    (setq tab-plus-views (delq view tab-plus-views))
-    ;; Views are referenced by index, so fix up the other frames.
-    (dolist (f (frame-list))
-      (unless (eq f frame)
-        (let ((sel (frame-parameter f 'tab-line-sel-view)))
-          (cond ((not (integerp sel)))
-                ((= sel pos) (set-frame-parameter f 'tab-line-sel-view 0))
-                ((> sel pos) (set-frame-parameter f 'tab-line-sel-view (1- sel)))))))))
+    (tab-plus--remove-view view 0 frame)))
 
 
 (defun tab-plus-tear-off-tab (&optional e)
@@ -845,18 +866,24 @@ EVENT is the click event that triggers this menu."
 
   ;; The views row is entered from the groups row, so `tab-line-groups' is still set here;
   ;; `tab-plus--get-tabs' gives views precedence and so do we.
-  (when (and (window-parameter nil 'tab-line-views)
-             (> (tab-plus-num-views) 1))
+  (when (window-parameter nil 'tab-line-views)
     (let* ((posnp (event-start event))
            (window (posn-window posnp))
            (tab (get-pos-property 1 'tab (car (posn-string posnp))))
            (name (alist-get 'view tab))
            (menu (make-sparse-keymap (propertize "Context Menu" 'hide t))))
       (when name
-        (define-key-after menu [tearoffview]
-          (list 'menu-item "Tear Off View"
-                (lambda () (interactive) (tab-plus-tear-off-view name window))
-                :help "Show this view in a new frame"))
+        (define-key-after menu [renameview]
+          (list 'menu-item "Rename View"
+                (lambda () (interactive)
+                  (let ((new (read-string (format "Rename view %s to: " name) name)))
+                    (tab-plus-rename-view name new)))
+                :help "Rename this view"))
+        (when (> (tab-plus-num-views) 1)
+          (define-key-after menu [tearoffview]
+            (list 'menu-item "Tear Off View"
+                  (lambda () (interactive) (tab-plus-tear-off-view name window))
+                  :help "Show this view in a new frame")))
         (popup-menu menu))))
 
   (unless (or (window-parameter nil 'tab-line-groups)
@@ -1297,27 +1324,17 @@ This formats the built tab structure for a group."
   (let* ((formatted-name (format " %s " viewname))
 	 (new-view (tab-plus--get-view-by-name viewname))
 	 (new-view-pos (cl-position new-view tab-plus-views)))
-
-    (if (equal viewname "default")
-	`(tab
-	  (name . ,formatted-name)
-	  (view . ,viewname)
-	  (selected . ,(equal selected-view viewname))
-	  (select . ,(lambda ()
-		       (tab-plus-switch-view-by-name viewname)
-		       (set-frame-parameter nil 'tab-line-sel-view new-view-pos)
-		       (set-window-parameter nil 'tab-line-hscroll nil))))
-
-      `(tab
-	(name . ,formatted-name)
-	(view . ,viewname)
-	(selected . ,(equal selected-view viewname))
-	(close . ,(lambda (&optional _buffer)
-		    (tab-plus-close-view-by-name viewname)))
-	(select . ,(lambda ()
-		     (tab-plus-switch-view-by-name viewname)
-		     (set-frame-parameter nil 'tab-line-sel-view new-view-pos)
-                     (set-window-parameter nil 'tab-line-hscroll nil)))))))
+    `(tab
+      (name . ,formatted-name)
+      (view . ,viewname)
+      (selected . ,(equal selected-view viewname))
+      ,@(when (> (length tab-plus-views) 1)
+          `((close . ,(lambda (&optional _buffer)
+                        (tab-plus-close-view-by-name viewname)))))
+      (select . ,(lambda ()
+                   (tab-plus-switch-view-by-name viewname)
+                   (set-frame-parameter nil 'tab-line-sel-view new-view-pos)
+                   (set-window-parameter nil 'tab-line-hscroll nil))))))
 
 
 ;; predicate to determine if a buffer is modified and backed by a file
