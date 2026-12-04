@@ -148,8 +148,11 @@
 ;; Turn off the file path in the  title bar and the proxy icon
 (setq frame-title-format nil)
 (defvar ns-use-proxy-icon) ; only exists in NS builds; avoids a byte-compile warning elsewhere
+(defvar ns-use-native-fullscreen)
 (when (eq system-type 'darwin)
-  (setq ns-use-proxy-icon nil))
+  (setq ns-use-proxy-icon nil)
+  ;; Native fullscreen transitions hang the Cocoa event loop on exit.
+  (setq ns-use-native-fullscreen nil))
 
 ;; This avoids over-sizing the window when its maximized and having the minibuffer not fit.
 (setq frame-resize-pixelwise t)
