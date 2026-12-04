@@ -1131,7 +1131,7 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 
 ;; Load all of my custom tab-line config.
 (use-package tab-plus
-  :ensure (:host github :repo "benleis1/tab-plus")
+  :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
   :config
   (tab-plus-mode 1)
   (tab-plus-register-buffer-name-function 'ghostel-mode #'my-ghostel-tab-name))
