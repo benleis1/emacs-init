@@ -1292,7 +1292,7 @@ Adds a modified-buffer face and indicator to TAB.
       (completing-read
        "Filter: "
        (append
-	(when (tab-plus--buffer-project-root (current-buffer)) '("Project"))
+	(when (tab-plus-buffer-project-root (current-buffer)) '("Project"))
 	'("Files" "All")
 	(when (tab-plus--find-first #'tab-plus--buffer-modified-file-p buffers) '("Modified"))
 	groups)
@@ -1401,7 +1401,7 @@ ROOT should be a project root."
          (seq-filter (lambda (b) (buffer-file-name b)) buffers))
 
         ((equal curgroup "Project")
-         (let ((root (tab-plus--buffer-project-root (current-buffer))))
+         (let ((root (tab-plus-buffer-project-root (current-buffer))))
            (seq-filter (lambda (b) (tab-plus--buffer-in-project-p b root)) buffers)))
 
         ((equal curgroup "Modified")
@@ -1447,7 +1447,7 @@ This version is based on tab-line-tabs-buffers-groups but changes first
 
       ;;insert a Files and Project group
       (append
-       (when (tab-plus--buffer-project-root (current-buffer))
+       (when (tab-plus-buffer-project-root (current-buffer))
 	 (list (tab-plus--make-group-tab selected-group "Project")))
        (list (tab-plus--make-group-tab selected-group "Files"))
        (list (tab-plus--make-group-tab selected-group "All"))
@@ -1586,7 +1586,7 @@ ORIG is the original function, FILENAME is the file being saved,
   "Return help text for the filter button, naming the project in Project mode."
   (let* ((group (window-parameter nil 'tab-line-group))
          (root (and (equal group "Project")
-                    (tab-plus--buffer-project-root (current-buffer))))
+                    (tab-plus-buffer-project-root (current-buffer))))
          (name (and root (file-name-nondirectory (directory-file-name root)))))
     (format "Click to change tab filtering\nCurrent filter: %s"
             (cond (name (format "Project (%s)" name))
@@ -1765,7 +1765,7 @@ ORIG is the original function, FILENAME is the file being saved,
 
 ;;; Debugging
 
-(defun tab-plus--buffer-project-root (buffer)
+(defun tab-plus-buffer-project-root (buffer)
   "Return the project root BUFFER belongs to, or nil.
 A terminal's pinned `tab-plus-pinned-project' wins over its directory."
   (or (tab-plus--normalize-root (buffer-local-value 'tab-plus-pinned-project buffer))
@@ -1815,7 +1815,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
             (dolist (w (window-list f 'no-minibuf))
 	      (let* ((wbuf (window-buffer w))
                      (group (window-parameter w 'tab-line-group))
-                     (root (tab-plus--buffer-project-root wbuf)))
+                     (root (tab-plus-buffer-project-root wbuf)))
                 (insert (format "    %s%s  buffer=%s  mode=%s  group=%s  project=%s\n"
                                 (if (eq w origin) "* " "  ")
                                 w (buffer-name wbuf) (tab-plus--window-mode w)
@@ -1837,7 +1837,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
             (dolist (b bufs)
 	      (if (not (buffer-live-p b))
                   (insert "  <dead buffer>\n")
-                (let ((root (tab-plus--buffer-project-root b)))
+                (let ((root (tab-plus-buffer-project-root b)))
                   (insert (format "  %-32s groups=%s  tracked=%s\n"
                                   (buffer-name b)
                                   (mapconcat #'identity (tab-plus--buffer-groups b root) ",")

@@ -151,6 +151,9 @@
 (when (eq system-type 'darwin)
   (setq ns-use-proxy-icon nil))
 
+;; This avoids over-sizing the window when its maximized and having the minibuffer not fit.
+(setq frame-resize-pixelwise t)
+
 ;; Guardrail for load to always use newer .el files over .elc ones.
 (setq load-prefer-newer t)
 

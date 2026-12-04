@@ -80,7 +80,7 @@
 ;; desktop into the system menus and also extensively modified tab-line to fit my work flow.
 ;; Longterm if the need arises I plan to either integrate in bookmark+ or activities to save related
 ;; sets of these files. For now I have customized tab-line with "views" to facilitate this. See
-;; tab-plus.el for more details.
+;; https://github.com/benleis1/tab-plus for more details.
 ;;
 ;; Style-wise, I prefer a fairly minimal design theme. I'm currently using the folio theme which is
 ;; based on the builtin modus-themes and have changed most faces to just use the same default
@@ -156,7 +156,6 @@
 ;; └── lisp/
 ;;     ├── macos.el
 ;;     ├── linux.el
-;;     ├── tab-plus.el
 ;;     ├── modeline.el
 ;;     ├── menu-config.el
 ;;     ├── dape-java.el
@@ -170,7 +169,6 @@
 ;; * `init.el` - this file.  Nearly all configuration, grouped into sections by functional area.
 ;; * `lisp/` - modules that grew large enough to leave init.el, plus the hand written themes.
 ;;   * `macos.el` / `linux.el` - OS specific settings, loaded by `system-type`.
-;;   * `tab-plus.el` - the tab-line and "views" system (see [doc](./docs/tab-plus.md)).
 ;;   * `modeline.el` - the custom mode line (see [doc](./docs/modeline.md)).
 ;;   * `menu-config.el` - menu bar reorganization (Help, Edit and Text menus) adapted from anju.
 ;;   * `dape-java.el` - Java debugging and JUnit test support on top of dape and jdtls.
@@ -223,14 +221,12 @@
 ;; these are `modus-vivendi-matrix` (see [doc](./docs/modus-vivendi-matrix.md)) and
 ;; `modus-vivendi-embers`. All other themes, such as folio should be loaded via elpaca.
 
-;; ## UX
-;; * Buffers are shown in a heavily customized `tab-line` organized into "views": named sets of buffers,
-;; each with its own tab list.  For more detailed explanations of the tabbing system see: [doc](./docs/tab-plus.md)
-;; * For more detailed explanations of the modeline see: [doc](./docs/modeline.md)
-;; * Key bindings:
-;;   * `C-<tab>` / `C-S-<tab>` - next / previous tab
-;;   * `s-]` / `s-[` - next / previous view
-;;   * `C-\` - toggle the imenu-list sidebar
+;; ## UX * Buffers are shown in a heavily customized `tab-line` organized into "views": named sets
+;; of buffers, each with its own tab list. For more detailed explanations of the tabbing system see:
+;; https://github.com/benleis1/tab-plus
+;; * For more detailed explanations of the modeline see:
+;; [doc](./docs/modeline.md) * Key bindings: * `C-<tab>` / `C-S-<tab>` - next / previous tab * `s-]`
+;; / `s-[` - next / previous view * `C-\` - toggle the imenu-list sidebar
 
 ;; ## Customization and Local Overrides
 ;; Several places exist where you can change behavior without editing this file, which keeps `git pull`
@@ -271,16 +267,9 @@
 ;; * [modeline](./docs/modeline.md) - an in-depth look at the modeline code.
 ;; * [flymake](./docs/flymake.md) - adapting flymake to work with elisp files in particular.
 ;; * [menu-config](./docs/menu-config.md) - the rationale behind how I modified the menus.
-;; * [tab-plus](./docs/tab-plus.md) - the tabbing customization.
-
-;;; Code:
-
-;; Define an ignore macro that doesn't even evaluate the argument. This is useful for
-;; display purposes when using elispdoc rather than commenting whole regions out.
-(defmacro my-ignore (_form) "Ignore whatever follows." )
 
 ;; Set up basic paths for the lisp subdirectory and themes before any are required. For now,
-;; install.sh symlinks themes and custom modules like tab-plus all in the same lisp subdirectory.
+;; install.sh symlinks themes and custom modules like mode-line all in the same lisp subdirectory.
 ;; This directory must be manually compiled once.
 (eval-and-compile
   (add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory)))
@@ -1130,8 +1119,11 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 (my-modeline-mode 1)
 
 ;; Load all of my custom tab-line config.
-(require 'tab-plus)
-(tab-plus-mode 1)
+(use-package tab-plus
+  :ensure (:host github :repo "benleis1/tab-plus")
+  :config
+  (tab-plus-mode 1)
+  (tab-plus-register-buffer-name-function 'ghostel-mode #'my-ghostel-tab-name))
 
 ;;; Speedbar customization.
 ;;This depends on modeline being loaded first.
@@ -2166,8 +2158,7 @@ the terminal."
            (buf (apply fn args)))
       (when (and project (buffer-live-p buf))
         (with-current-buffer buf
-          (unless tab-plus-pinned-project
-            (setq tab-plus-pinned-project (project-root project)))))
+          (tab-plus-repin-buffer (project-root project))))
       buf))
 
   ;; Mirror readline cuts into the Emacs kill ring, then let the shell do the cut.
@@ -2291,10 +2282,6 @@ Either way the file path or URI is also added to the kill ring."
 Owned by Emacs so it can be saved in the desktop; it overrides the
 terminal-reported title in the buffer name.")
 
-(defvar-local tab-plus-pinned-project nil
-  "Root of the project the terminal was created for, or nil.
-Unlike `default-directory' this does not follow `cd'.")
-
 (defun my-ghostel-set-title (&rest words)
   "Set `my-ghostel-user-title' from WORDS (empty clears it).
 Called from the shell via `ghostel-eval-cmds'; the buffer is renamed when
@@ -2332,8 +2319,6 @@ running, otherwise a terminal icon."
               (concat icon "  "))
             name))))
 
-(tab-plus-register-buffer-name-function 'ghostel-mode #'my-ghostel-tab-name)
-
 (with-eval-after-load 'ghostel
   (add-to-list 'ghostel-eval-cmds '("set-tab-title" my-ghostel-set-title))
   (setq ghostel-buffer-name-function #'my-ghostel-buffer-name))
@@ -2341,7 +2326,8 @@ running, otherwise a terminal icon."
 (defun my-ghostel-desktop-persistent-info (_dirname)
   "Create a list for serialization of ghostel buffers to the desktop file."
   (list :directory default-directory :identity ghostel--buffer-identity
-        :title my-ghostel-user-title :project tab-plus-pinned-project))
+        :title my-ghostel-user-title
+        :project (tab-plus-buffer-project-root (current-buffer))))
 
 (add-hook 'ghostel-mode-hook
           (lambda () (setq-local desktop-save-buffer #'my-ghostel-desktop-persistent-info)))
@@ -2360,8 +2346,9 @@ See `my-ghostel-desktop-persistent-info' for the format."
       ;; Otherwise ghostel sees a manual rename and stops renaming on title changes.
       (setq ghostel--managed-buffer-name (buffer-name))
       (setq my-ghostel-user-title (plist-get misc :title)
-            tab-plus-pinned-project (plist-get misc :project)
-            ghostel--buffer-identity (or (plist-get misc :identity) (buffer-name))))
+            ghostel--buffer-identity (or (plist-get misc :identity) (buffer-name)))
+      (when-let* ((project (plist-get misc :project)))
+        (tab-plus-repin-buffer project)))
     buffer))
 
 (with-eval-after-load 'desktop
