@@ -378,6 +378,52 @@ afterwards."
           (should (eq (keymap-lookup tab-line-tab-map tab-plus--drag-key nil t) old-drag)))
       (tab-plus-mode (if was-on 1 -1)))))
 
+;;; `tab-plus--close-tab'
+
+(defun tab-plus-tests--click-event (window buffer)
+  "Return a fake tab-line mouse-1 event in WINDOW on BUFFER's tab."
+  (let ((tab `(tab (buffer . ,buffer))))
+    (list 'mouse-1 (list window 'tab-line '(0 . 0) 0
+                         (cons (propertize "xxxxxxxx" 'tab tab) 0)
+                         0 '(0 . 0) nil '(0 . 0) '(0 . 0)))))
+
+(defmacro tab-plus-tests--with-close-setup (vars &rest body)
+  "Run BODY with VARS (BUF OTHER WIN1 WIN2) bound to a two-window split.
+The view holds both buffers, and every window's stock tab history lists BUF,
+like windows that both visited it earlier."
+  (declare (indent 1))
+  (cl-destructuring-bind (buf other win1 win2) vars
+    `(let ((,buf (generate-new-buffer " *tp-close*"))
+           (,other (generate-new-buffer " *tp-other*")))
+       (unwind-protect
+           (save-window-excursion
+             (delete-other-windows)
+             (let* ((,win1 (selected-window))
+                    (,win2 (split-window)))
+               (set-window-buffer ,win1 ,other)
+               (set-window-buffer ,win2 ,other)
+               (tab-plus-tests--with-view-list
+                   (list (make-tab-plus-view :name "t" :buffers (list ,buf ,other))) 0
+                 (cl-letf (((symbol-function 'tab-line-tabs-window-buffers)
+                            (lambda () (list ,buf ,other))))
+                   ,@body))))
+         (when (buffer-live-p ,buf) (kill-buffer ,buf))
+         (kill-buffer ,other)))))
+
+(ert-deftest tab-plus-test/close-tab-kills-buffer-only-in-stale-window-history ()
+  (tab-plus-tests--with-close-setup (buf other win1 win2)
+    (tab-plus--close-tab (tab-plus-tests--click-event win1 buf))
+    (should-not (buffer-live-p buf))))
+
+(ert-deftest tab-plus-test/close-tab-keeps-buffer-shown-in-another-window ()
+  (tab-plus-tests--with-close-setup (buf other win1 win2)
+    (set-window-buffer win1 buf)
+    (set-window-buffer win2 buf)
+    (tab-plus--close-tab (tab-plus-tests--click-event win1 buf))
+    (should (buffer-live-p buf))
+    (should (eq (window-buffer win2) buf))
+    (should-not (eq (window-buffer win1) buf))))
+
 ;; `tab-plus--git-state' runs from every tab-line render, so it must only read a
 ;; cache and start an asynchronous `git status'; the sentinel fills the cache in.
 (defun tab-plus-tests--wait-git (buffer)

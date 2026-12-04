@@ -952,15 +952,11 @@ EVENT is the click event that triggers this menu."
 
       ;; This buffer is only in this view
       (with-selected-window window
+	;; Only a window actually displaying BUFFER keeps it alive,
 	(let ((tab-list (tab-line-tabs-window-buffers))
-              (buffer-list (flatten-list
-                            (seq-reduce (lambda (list window)
-                                          (select-window window t)
-                                          (cons (tab-line-tabs-window-buffers) list))
-					(window-list) nil))))
-
-          (select-window window)
-          (if (> (seq-count (lambda (b) (eq b buffer)) buffer-list) 1)
+              (shown-elsewhere (seq-some (lambda (w) (not (eq w window)))
+                                         (get-buffer-window-list buffer nil t))))
+          (if shown-elsewhere
               (progn
 		(if (eq buffer (current-buffer))
                     (bury-buffer)
