@@ -193,13 +193,17 @@
 (declare-function my-modeline-icon-safe "modeline")
 (declare-function my-modeline-keyboard-icon "modeline")
 (declare-function my-play-appt-sound "macos")
-(declare-function tab-plus-register-buffer-name-function "tab-plus")
 (declare-function my-modeline-mouse-map "modeline")
 (declare-function my-modeline-busy-icon "modeline")
 (defvar my-modeline-dedicated-window-map)
 (defvar my-modeline-dedicated-label-functions)
 (defvar my-modeline-format)
 (defvar my-default-fixed-pitch-font)
+
+;; tab-plus
+(declare-function tab-plus-register-buffer-name-function "tab-plus")
+(declare-function tab-plus-buffer-project-root "tab-plus")
+(declare-function tab-plus-repin-buffer "tab-plus")
 
 ;; Variables owned by this file but defined or first set inside lazy forms
 (defvar my-calendar-init)
