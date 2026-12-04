@@ -221,16 +221,21 @@
 ;; these are `modus-vivendi-matrix` (see [doc](./docs/modus-vivendi-matrix.md)) and
 ;; `modus-vivendi-embers`. All other themes, such as folio should be loaded via elpaca.
 
-;; ## UX * Buffers are shown in a heavily customized `tab-line` organized into "views": named sets
+;; ## UX
+;; * Buffers are shown in a heavily customized `tab-line` organized into "views": named sets
 ;; of buffers, each with its own tab list. For more detailed explanations of the tabbing system see:
 ;; https://github.com/benleis1/tab-plus
 ;; * For more detailed explanations of the modeline see:
-;; [doc](./docs/modeline.md) * Key bindings: * `C-<tab>` / `C-S-<tab>` - next / previous tab * `s-]`
-;; / `s-[` - next / previous view * `C-\` - toggle the imenu-list sidebar
+;; [doc](./docs/modeline.md)
+;; * Key bindings:
+;; * `C-<tab>` / `C-S-<tab>` - next / previous tab
+;; * `s-]` / `s-[` - next / previous view
+;; * `C-\` - toggle the imenu-list sidebar
 
 ;; ## Customization and Local Overrides
 ;; Several places exist where you can change behavior without editing this file, which keeps `git pull`
 ;; clean.  They load in this order:
+
 ;; 1. `early-init.el` variables - `my-default-fixed-pitch-font` and `my-default-font-size`.  Edit
 ;;    these there since they must be set before the first frame is created.
 ;; 2. `custom.el` (emacs.d/custom.el) - where the Emacs Customize interface writes.  It is loaded
@@ -267,6 +272,12 @@
 ;; * [modeline](./docs/modeline.md) - an in-depth look at the modeline code.
 ;; * [flymake](./docs/flymake.md) - adapting flymake to work with elisp files in particular.
 ;; * [menu-config](./docs/menu-config.md) - the rationale behind how I modified the menus.
+
+;;; Code:
+
+;; Define an ignore macro that doesn't even evaluate the argument. This is useful for
+;; display purposes when using elispdoc rather than commenting whole regions out.
+(defmacro my-ignore (_form) "Ignore whatever follows." )
 
 ;; Set up basic paths for the lisp subdirectory and themes before any are required. For now,
 ;; install.sh symlinks themes and custom modules like mode-line all in the same lisp subdirectory.
