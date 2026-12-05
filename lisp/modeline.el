@@ -63,6 +63,9 @@
 (declare-function tab-plus-view-name "tab-plus")
 (declare-function tab-plus-get-current-view "tab-plus")
 (declare-function tab-plus-num-views "tab-plus")
+(declare-function tab-plus-view-buffers "tab-plus")
+(declare-function tab-plus-switch-view-by-name "tab-plus")
+(defvar tab-plus-views)
 
 ;; eglot's own menu keymaps, reused as-is for the rocket-icon segment's
 ;; clicks (see `my-modeline-segment-eglot'); declared here only to quiet
@@ -594,20 +597,37 @@ Driven by the CPU sampler so no extra timer is needed."
                      (buffer-local-value var buf)))
               (buffer-list)))
 
+(defun my-modeline--view-owning-buffer (buffer)
+  "Return the tab-plus view containing BUFFER, preferring the current view."
+  (let ((current (tab-plus-get-current-view)))
+    (if (memq buffer (tab-plus-view-buffers current))
+        current
+      (seq-find (lambda (view) (memq buffer (tab-plus-view-buffers view)))
+                tab-plus-views))))
+
 (defun my-modeline-switch-to-waiting-terminal (event)
   "Switch to a ghostel terminal on the EVENT's window.
 Prefer terminals waiting for input, else busy ones.  Prompt for which if
-there are more than one."
+there are more than one.  Switch to the tab-plus view the terminal
+belongs to first."
   (interactive "e")
   (let ((waiting (or (my-modeline--ghostel-buffers-where 'my-ghostel-input-needed)
                      (my-modeline--ghostel-buffers-where 'ghostel--command-running))))
     (when waiting
-      (let ((window (posn-window (event-start event))))
-        (when (window-live-p window) (select-window window)))
-      (switch-to-buffer
-       (if (cdr waiting)
-           (get-buffer (completing-read "Terminal: " (mapcar #'buffer-name waiting) nil t))
-         (car waiting))))))
+      (let ((window (posn-window (event-start event)))
+            (buffer (if (cdr waiting)
+                        (get-buffer (completing-read "Terminal: " (mapcar #'buffer-name waiting) nil t))
+                      (car waiting))))
+        (when (window-live-p window) (select-window window))
+        (let ((view (and (fboundp 'tab-plus-get-current-view)
+                         (my-modeline--view-owning-buffer buffer))))
+          (if (and view (not (eq view (tab-plus-get-current-view))))
+              (progn
+                (tab-plus-switch-view-by-name (tab-plus-view-name view))
+                (if-let* ((win (get-buffer-window buffer)))
+                    (select-window win)
+                  (switch-to-buffer buffer)))
+            (switch-to-buffer buffer)))))))
 
 (defvar my-modeline-ghostel-waiting-map
   (my-modeline-mouse-map '((mouse-1 . my-modeline-switch-to-waiting-terminal))))
