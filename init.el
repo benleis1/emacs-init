@@ -3647,6 +3647,27 @@ does not use."
     (set-frame-parameter frame 'desktop-dont-save t)))
 (add-hook 'after-make-frame-functions #'my-desktop-mark-secondary-frame)
 
+;; Give every top-level GUI frame an explicit name: "main" for the first, "frameN" for the rest.
+;; The frame name is the window title, so this is what the macOS Window menu and the Buffers >
+;; Frames menu list (an unset `frame-title-format' leaves them blank).  Rename with `set-frame-name'.
+(defun my-name-frame (frame)
+  "Give FRAME a default name unless it already has an explicit one."
+  (when (and (display-graphic-p frame)
+             (not (frame-parent frame))
+             (not (frame-parameter frame 'explicit-name)))
+    (let ((names (mapcar (lambda (f) (frame-parameter f 'name))
+                         (delq frame (frame-list))))
+          (n 2))
+      (modify-frame-parameters
+       frame
+       `((name . ,(if (member "main" names)
+                      (progn (while (member (format "frame%d" n) names) (setq n (1+ n)))
+                             (format "frame%d" n))
+                    "main")))))))
+(add-hook 'after-make-frame-functions #'my-name-frame)
+;; The startup frame exists before this file loads, so the hook never sees it.
+(mapc #'my-name-frame (frame-list))
+
 ;; Desktop files saved before this may hold several frames; restore just the first.
 (define-advice desktop-restore-frameset (:before () my-primary-only)
   (when (and desktop-saved-frameset (cdr (frameset-states desktop-saved-frameset)))

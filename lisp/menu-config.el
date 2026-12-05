@@ -515,6 +515,22 @@ Switch to Buffer uses `consult-buffer' if available, else `switch-to-buffer'."
                           (define-key global-map (vector 'menu-bar 'file key) nil t)))
                       keys))))
 
+(defun my-menu-new-frame (name)
+  "Create a new frame called NAME; an empty NAME keeps the default name."
+  (interactive "sFrame name: ")
+  (select-frame-set-input-focus
+   (make-frame (and (not (string-empty-p name)) `((name . ,name))))))
+
+(defun my-menu--use-named-new-frame (entries)
+  "Return ENTRIES with the New Frame command replaced by `my-menu-new-frame'."
+  (mapcar (lambda (entry)
+            (if (eq (car entry) 'make-frame)
+                (let ((copy (copy-sequence entry)))
+                  (setcar (nthcdr 3 copy) 'my-menu-new-frame)
+                  copy)
+              entry))
+          entries))
+
 (defun my-menu--rebuild-windows-menu (&rest _)
   "Lay out the Windows menu: windows, buffers, frames, then text size.
 The list of buffers is dropped, and the Frames submenu that Emacs adds when
@@ -543,10 +559,11 @@ Place window, tab and frame commands there."
   (setq my-menu--windows-groups
         (list (cons 'windows (my-menu--take-file-entries
                               '(new-window-below new-window-on-right one-window)))
-              (cons 'frames (my-menu--take-file-entries
-                             '(make-frame make-frame-on-display make-frame-on-monitor
-                                          delete-this-frame undelete-last-deleted-frame
-                                          undelete-frame-mode)))))
+              (cons 'frames (my-menu--use-named-new-frame
+                             (my-menu--take-file-entries
+                              '(make-frame make-frame-on-display make-frame-on-monitor
+                                           delete-this-frame undelete-last-deleted-frame
+                                           undelete-frame-mode))))))
   (my-menu--take-file-entries '(make-tab close-tab))
   (define-key global-map [menu-bar buffer] (cons "Windows" global-buffers-menu-map))
   (advice-add 'menu-bar-update-buffers :after #'my-menu--rebuild-windows-menu)
