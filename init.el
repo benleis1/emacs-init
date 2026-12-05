@@ -3608,8 +3608,8 @@ does not use."
 ;; Load all of my custom imenu extensions.
 (use-package ilist-plus
   ;; For local test/dev when turned on.
-  :load-path "~/dev/ilist-plus/"
-  ;; :ensure (:host github :repo "benleis1/ilist-plus")
+  ;;:load-path "~/dev/ilist-plus/"
+  :ensure (:host github :repo "benleis1/ilist-plus")
   :init
   ;; Bind the fixed pitch icon font for the imenu modeline
   (setq ilist-plus-fixed-font my-default-fixed-pitch-font)
