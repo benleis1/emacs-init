@@ -207,3 +207,74 @@
         (should (= calls 1))
         (my-flymake--pill-svg "3" 'my-flymake-pill-error)
         (should (= calls 2))))))
+
+;;; `my-modeline-switch-to-waiting-terminal'
+
+(defvar tab-plus-views)
+
+(defmacro modeline-test--with-waiting-terminal (spec &rest body)
+  "Run BODY with tab-plus and window primitives stubbed out.
+SPEC is (WAITING CURRENT-VIEW VIEWS DISPLAYED-P); each view is (NAME . BUFFERS).
+Calls are recorded in the variable `calls' as (FUNCTION . ARGS), in order."
+  (declare (indent 1))
+  `(let* ((spec ,spec)
+          (calls nil)
+          (tab-plus-views (nth 2 spec))
+          (current (nth 1 spec)))
+     (cl-letf (((symbol-function 'my-modeline--ghostel-buffers-where)
+                (lambda (&rest _) (nth 0 spec)))
+               ((symbol-function 'event-start) (lambda (_) 'posn))
+               ((symbol-function 'posn-window) (lambda (_) 'win-clicked))
+               ((symbol-function 'window-live-p) (lambda (_) t))
+               ((symbol-function 'select-window)
+                (lambda (w &rest _) (setq calls (append calls (list (list 'select-window w))))))
+               ((symbol-function 'switch-to-buffer)
+                (lambda (b &rest _) (setq calls (append calls (list (list 'switch-to-buffer b))))))
+               ((symbol-function 'get-buffer-window)
+                (lambda (&rest _) (and (nth 3 spec) 'win-term)))
+               ((symbol-function 'tab-plus-get-current-view) (lambda () current))
+               ((symbol-function 'tab-plus-view-name) #'car)
+               ((symbol-function 'tab-plus-view-buffers) #'cdr)
+               ((symbol-function 'tab-plus-switch-view-by-name)
+                (lambda (n) (setq calls (append calls (list (list 'switch-view n))))
+                  (setq current (assoc n tab-plus-views)))))
+       ,@body)))
+
+(ert-deftest modeline-test/waiting-terminal-in-current-view-just-switches-buffer ()
+  (let* ((term (generate-new-buffer " *term*"))
+         (v1 (list "one" term)))
+    (unwind-protect
+        (modeline-test--with-waiting-terminal (list (list term) v1 (list v1) t)
+          (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
+          (should (equal calls `((select-window win-clicked)
+                                 (switch-to-buffer ,term)))))
+      (kill-buffer term))))
+
+(ert-deftest modeline-test/waiting-terminal-in-other-view-switches-view-and-selects-window ()
+  (let* ((term (generate-new-buffer " *term*"))
+         (v1 (list "one"))
+         (v2 (list "two" term)))
+    (unwind-protect
+        (modeline-test--with-waiting-terminal (list (list term) v1 (list v1 v2) t)
+          (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
+          (should (equal calls '((select-window win-clicked)
+                                 (switch-view "two")
+                                 (select-window win-term)))))
+      (kill-buffer term))))
+
+(ert-deftest modeline-test/waiting-terminal-in-other-view-without-window-switches-buffer ()
+  (let* ((term (generate-new-buffer " *term*"))
+         (v1 (list "one"))
+         (v2 (list "two" term)))
+    (unwind-protect
+        (modeline-test--with-waiting-terminal (list (list term) v1 (list v1 v2) nil)
+          (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
+          (should (equal calls `((select-window win-clicked)
+                                 (switch-view "two")
+                                 (switch-to-buffer ,term)))))
+      (kill-buffer term))))
+
+(ert-deftest modeline-test/waiting-terminal-does-nothing-without-terminals ()
+  (modeline-test--with-waiting-terminal (list nil nil nil nil)
+    (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
+    (should-not calls)))
