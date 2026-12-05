@@ -1159,8 +1159,9 @@ The view name stays in the help-echo tooltip. Toggled by right clicking on
 
 (defun tab-plus-view-segment ()
   "Show the current tab-plus view, marked with a desktop icon.
-Right click toggles `tab-plus-mode-line-view-collapsed'."
-  (when (> (tab-plus-num-views) 1)
+Right click toggles `tab-plus-mode-line-view-collapsed'.  Only shown in
+the selected window."
+  (when (and (mode-line-window-selected-p) (> (tab-plus-num-views) 1))
     (let ((icon (my-modeline-icon-safe #'nerd-icons-mdicon "nf-md-desktop_classic"
 				       :face 'mode-line-emphasis))
           (name (tab-plus-view-name (tab-plus-get-current-view))))

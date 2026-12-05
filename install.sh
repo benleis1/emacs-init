@@ -73,10 +73,6 @@ for f in "$src"/lisp/*.el; do
   ln -sfn "$f" "$dest/lisp/$(basename "$f")"
 done
 
-for f in funnel4.png funnel4-dark.png desktop2.png close.png close-dark.png; do
-  cp "$src/icons/$f" "$dest/lisp"
-done
-
 font_installed() {
   if command -v fc-list >/dev/null 2>&1; then
     fc-list | grep -i "DejaVuSansM.*Nerd" >/dev/null

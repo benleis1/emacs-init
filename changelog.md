@@ -114,5 +114,22 @@ mode glyph which I'm leveraging on the far left
 * speedbar adopted, with nerd-font icons and helpers for decoding file icons.
   See docs/speedbar.md.
 
+* turbo-menus: a TUI menu package (own repo, merged as PR #2) with borderless
+  styling, completion search, Tab/Shift-Tab navigation, colored hotkeys and a
+  reorganized Edit/Transform/Settings structure. Only wired in via local.el
+  for now.
+
+* tab-plus moved out to its own package. Along the way: select a group filter
+  with tab-plus-select-group, completing read for repin-buffer, rename views
+  and delete the default one, switch tabs from ghostel windows (even with none
+  selected), and a ghostel notification now switches to the view it came from.
+  Closing a split window no longer deletes a buffer still open elsewhere.
+
+* Git state in the modeline now refreshes asynchronously, with a custom glyph
+  for merge conflicts and its own section.
+
+* ERC / IRC config: a modeline status dot per channel, noisy messages masked,
+  and RET jumps to the bottom.
+
 * Smaller items: windmove moved to C-S, profiling code moved from init.el to
   early-init.el,
