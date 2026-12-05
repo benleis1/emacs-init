@@ -604,14 +604,13 @@ belongs to first."
                         (get-buffer (completing-read "Terminal: " (mapcar #'buffer-name waiting) nil t))
                       (car waiting))))
         (when (window-live-p window) (select-window window))
-        (let ((view (and (fboundp 'tab-plus-get-current-view)
-                         (my-modeline--view-owning-buffer buffer))))
-          (if (and view (not (eq view (tab-plus-get-current-view))))
-              (progn
-                (tab-plus-switch-view-by-name (tab-plus-view-name view))
-                (if-let* ((win (get-buffer-window buffer)))
-                    (select-window win)
-                  (switch-to-buffer buffer)))
+        (let* ((view (and (fboundp 'tab-plus-get-current-view)
+                          (my-modeline--view-owning-buffer buffer)))
+               (switched (and view (not (eq view (tab-plus-get-current-view))))))
+          (when switched
+            (tab-plus-switch-view-by-name (tab-plus-view-name view)))
+          (if-let* ((win (and switched (get-buffer-window buffer))))
+              (select-window win)
             (switch-to-buffer buffer)))))))
 
 (defvar my-modeline-ghostel-waiting-map
