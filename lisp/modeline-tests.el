@@ -212,9 +212,19 @@
 
 (defvar tab-plus-views)
 
+(defun modeline-test--view (name &rest buffers)
+  "Make a view called NAME holding BUFFERS: a real struct if tab-plus is loaded."
+  (if (fboundp 'make-tab-plus-view)
+      (make-tab-plus-view :name name :buffers buffers)
+    (cons name buffers)))
+
+(defun modeline-test--accessor (real fallback)
+  "Return REAL's definition when tab-plus is loaded, else FALLBACK."
+  (if (fboundp 'make-tab-plus-view) (symbol-function real) fallback))
+
 (defmacro modeline-test--with-waiting-terminal (spec &rest body)
   "Run BODY with tab-plus and window primitives stubbed out.
-SPEC is (WAITING CURRENT-VIEW VIEWS DISPLAYED-P); each view is (NAME . BUFFERS).
+SPEC is (WAITING CURRENT-VIEW VIEWS DISPLAYED-P); each view comes from `modeline-test--view'.
 Calls are recorded in the variable `calls' as (FUNCTION . ARGS), in order."
   (declare (indent 1))
   `(let* ((spec ,spec)
@@ -233,16 +243,19 @@ Calls are recorded in the variable `calls' as (FUNCTION . ARGS), in order."
                ((symbol-function 'get-buffer-window)
                 (lambda (&rest _) (and (nth 3 spec) 'win-term)))
                ((symbol-function 'tab-plus-get-current-view) (lambda () current))
-               ((symbol-function 'tab-plus-view-name) #'car)
-               ((symbol-function 'tab-plus-view-buffers) #'cdr)
+               ((symbol-function 'tab-plus-view-name)
+                (modeline-test--accessor 'tab-plus-view-name #'car))
+               ((symbol-function 'tab-plus-view-buffers)
+                (modeline-test--accessor 'tab-plus-view-buffers #'cdr))
                ((symbol-function 'tab-plus-switch-view-by-name)
                 (lambda (n) (setq calls (append calls (list (list 'switch-view n))))
-                  (setq current (assoc n tab-plus-views)))))
+                  (setq current (seq-find (lambda (v) (equal (tab-plus-view-name v) n))
+                                          tab-plus-views)))))
        ,@body)))
 
 (ert-deftest modeline-test/waiting-terminal-in-current-view-just-switches-buffer ()
   (let* ((term (generate-new-buffer " *term*"))
-         (v1 (list "one" term)))
+         (v1 (modeline-test--view "one" term)))
     (unwind-protect
         (modeline-test--with-waiting-terminal (list (list term) v1 (list v1) t)
           (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
@@ -252,8 +265,8 @@ Calls are recorded in the variable `calls' as (FUNCTION . ARGS), in order."
 
 (ert-deftest modeline-test/waiting-terminal-in-other-view-switches-view-and-selects-window ()
   (let* ((term (generate-new-buffer " *term*"))
-         (v1 (list "one"))
-         (v2 (list "two" term)))
+         (v1 (modeline-test--view "one"))
+         (v2 (modeline-test--view "two" term)))
     (unwind-protect
         (modeline-test--with-waiting-terminal (list (list term) v1 (list v1 v2) t)
           (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
@@ -264,8 +277,8 @@ Calls are recorded in the variable `calls' as (FUNCTION . ARGS), in order."
 
 (ert-deftest modeline-test/waiting-terminal-in-other-view-without-window-switches-buffer ()
   (let* ((term (generate-new-buffer " *term*"))
-         (v1 (list "one"))
-         (v2 (list "two" term)))
+         (v1 (modeline-test--view "one"))
+         (v2 (modeline-test--view "two" term)))
     (unwind-protect
         (modeline-test--with-waiting-terminal (list (list term) v1 (list v1 v2) nil)
           (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
