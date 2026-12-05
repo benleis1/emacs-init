@@ -487,21 +487,6 @@ leading/trailing spaces, rather than relying on a single outer wrapper."
                      help-echo "Size indication mode\nmouse-1: Display Line and Column Mode Menu"))
        (:propertize " " face ,face)))))
 
-(defun my-modeline-segment-selection-info ()
-  "Size of the active region, when there is one."
-  (when (use-region-p)
-    (let* ((beg (region-beginning))
-           (end (region-end))
-           (lines (count-lines beg end))
-           (chars (- end beg)))
-      (propertize (if (> lines 1)
-                      (format " %dL:%dC " lines chars)
-                    (format " %dC " chars))
-                  'face 'mode-line-emphasis
-                  'help-echo (format "Selected region: %d line%s, %d character%s"
-                                     lines (if (= lines 1) "" "s")
-                                     chars (if (= chars 1) "" "s"))))))
-
 (defvar appt-mode-string)
 
 (defun my-modeline-segment-misc-info ()
@@ -1077,8 +1062,7 @@ LABEL that bring their own `local-map' keep it."
 
 (defvar my-modeline-left-segments
   '(my-modeline-segment-buffer-info
-    my-modeline-segment-remote-host
-    my-modeline-segment-selection-info)
+    my-modeline-segment-remote-host)
   "Segment rendered on the left side of `my-modeline-format'.")
 
 (defvar my-modeline-right-segments
