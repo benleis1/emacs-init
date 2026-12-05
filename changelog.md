@@ -132,5 +132,4 @@ mode glyph which I'm leveraging on the far left
   and RET jumps to the bottom.
 
 * Smaller items: windmove moved to C-S, profiling code moved from init.el to
-
   early-init.el,
