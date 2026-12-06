@@ -47,8 +47,11 @@
 ;; 5. Indicate status in realtime. If a segment is asynchronous like eglot or flymake, indicate
 ;; through color or additional glyphs when it's working in the background.
 ;;
-;; ![sample](../images/sample-modeline.png)
-;;> basic UX
+;; 6. Indicate global status only in the active modeline. If there is more than one modeline active
+;; due to a window split only show global segments like cpu usage or appointment reminders in the
+;; active one to minimize redundant and distracting information.
+
+;; ![sample](../images/sample-modeline.png) > basic UX
 
 
 
