@@ -487,6 +487,7 @@ reach the visible submenu."
       (define-key options [load-theme]
                   '(menu-item "Load Theme…" load-theme
                               :help "Disable the current theme and load another"))
+      (define-key-after options [separator-load-theme] '(menu-item "--") 'load-theme)
       (define-key global-map [menu-bar options] nil t)
       (define-key-after file-map [separator-options] '(menu-item "--") 'print)
       (define-key-after file-map [options]
