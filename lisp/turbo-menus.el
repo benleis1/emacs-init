@@ -270,6 +270,9 @@ That is a top border, one line per item, and a bottom border."
                lines)
        (list (concat (funcall edge "└" ?─ "┘") shadow))))))
 
+(declare-function color-lighten-name "color")
+(declare-function color-darken-name "color")
+
 (defun turbo-menus--border-color ()
   "Menu background nudged darker on light themes, lighter on dark ones."
   (let* ((bg (face-background 'turbo-menus-face nil t))

@@ -161,5 +161,3 @@
 (setq load-prefer-newer t)
 
 ;;; early-init.el ends here
-
-					; LocalWords:  init

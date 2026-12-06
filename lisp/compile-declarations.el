@@ -204,6 +204,7 @@
 (declare-function tab-plus-register-buffer-name-function "tab-plus")
 (declare-function tab-plus-buffer-project-root "tab-plus")
 (declare-function tab-plus-repin-buffer "tab-plus")
+(declare-function tab-plus-mode "tab-plus")
 
 ;; Variables owned by this file but defined or first set inside lazy forms
 (defvar my-calendar-init)
@@ -239,5 +240,7 @@
 (declare-function my-ediff-nav-button "init")
 (declare-function my-ediff-nav-string "init")
 (declare-function my-ediff-install-nav-overlay "init")
+
+(declare-function turbo-menus-open "turbo-menus")
 
 ;;; compile-declarations.el ends here

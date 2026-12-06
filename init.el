@@ -1131,6 +1131,8 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 
 ;; Load all of my custom tab-line config.
 (use-package tab-plus
+  ;; For local testing
+  ;;  :load-path "~/dev/tab-plus/"
   :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
   :config
   (tab-plus-mode 1)
@@ -4166,6 +4168,15 @@ editable field."
 ;; ghostel) are `fboundp' when `my-menu-config' checks for them.
 (require 'menu-config)
 (add-hook 'elpaca-after-init-hook #'my-menu-config)
+
+;; Layer turbo-menus on of that.
+(defun my-menu-open ()
+  "Popup the menu."
+  (interactive)
+  (require 'turbo-menus)
+  (turbo-menus-open))
+
+(global-set-key (kbd "C-c m") 'my-menu-open)
 
 (my-profile-mark "figlet")
 ;;; Figlet

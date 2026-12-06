@@ -125,9 +125,9 @@
 		    :source "elpaca-menu-lock-file" :id ghostel :type git :protocol https :inherit t
 		    :depth treeless :ref "037378b44ceedf1c8bf15e365fc62c7f5c92363d"))
  (ilist-plus :source "elpaca-menu-lock-file" :recipe
-	     (:source nil :package "ilist-plus" :id ilist-plus :host github :repo
-		      "benleis1/ilist-plus" :type git :protocol https :inherit t :depth treeless
-		      :ref "76c16f1f8e7a76deb7dd53503051363bf56041e3"))
+	     (:source "elpaca-menu-lock-file" :package "ilist-plus" :id ilist-plus :host github
+		      :repo "benleis1/ilist-plus" :type git :protocol https :inherit t :depth
+		      treeless :ref "76c16f1f8e7a76deb7dd53503051363bf56041e3"))
  (llama :source "elpaca-menu-lock-file" :recipe
 	(:package "llama" :fetcher github :repo "tarsius/llama" :files ("llama.el" ".dir-locals.el")
 		  :source "elpaca-menu-lock-file" :id llama :type git :protocol https :inherit t
@@ -314,9 +314,9 @@
 			  :protocol https :inherit t :depth treeless :ref
 			  "c252080f55cb78c951b19ebab9687f6d00237baf"))
  (tab-plus :source "elpaca-menu-lock-file" :recipe
-	   (:source nil :package "tab-plus" :id tab-plus :host github :repo "benleis1/tab-plus"
-		    :files (:defaults "*.png") :type git :protocol https :inherit t :depth treeless
-		    :ref "ca4bf8ac32dfecb0878311f45ceec37f8f9d8e09"))
+	   (:source "elpaca-menu-lock-file" :package "tab-plus" :id tab-plus :host github :repo
+		    "benleis1/tab-plus" :files (:defaults "*.png") :type git :protocol https
+		    :inherit t :depth treeless :ref "89ea14c76ec486c190156cccd4aea038b9a5a5b8"))
  (transient :source "elpaca-menu-lock-file" :recipe
 	    (:package "transient" :fetcher github :repo "magit/transient" :files
 		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
