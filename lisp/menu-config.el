@@ -1,11 +1,13 @@
 ;;; menu-config.el --- Menu bar reorganization, adapted from anju -*- lexical-binding: t -*-
 
+;; ```
 ;;                                                    __ _
 ;;  _ __ ___   ___ _ __  _   _        ___ ___  _ __  / _(_) __ _
 ;; | '_ ` _ \ / _ \ '_ \| | | |_____ / __/ _ \| '_ \| |_| |/ _` |
 ;; | | | | | |  __/ | | | |_| |_____| (_| (_) | | | |  _| | (_| |
 ;; |_| |_| |_|\___|_| |_|\__,_|      \___\___/|_| |_|_| |_|\__, |
 ;;                                                         |___/
+;; ```
 
 ;; Package-Requires: ((emacs "29.1"))
 
@@ -482,6 +484,9 @@ reach the visible submenu."
   (let ((options (lookup-key global-map [menu-bar options]))
         (file-map (lookup-key global-map [menu-bar file])))
     (when (keymapp options)
+      (define-key options [load-theme]
+                  '(menu-item "Load Theme…" load-theme
+                              :help "Disable the current theme and load another"))
       (define-key global-map [menu-bar options] nil t)
       (define-key-after file-map [separator-options] '(menu-item "--") 'print)
       (define-key-after file-map [options]
