@@ -3658,12 +3658,12 @@ does not use."
     (let ((names (mapcar (lambda (f) (frame-parameter f 'name))
                          (delq frame (frame-list))))
           (n 2))
-      (modify-frame-parameters
-       frame
-       `((name . ,(if (member "main" names)
-                      (progn (while (member (format "frame%d" n) names) (setq n (1+ n)))
-                             (format "frame%d" n))
-                    "main")))))))
+      (with-selected-frame frame
+        (set-frame-name
+         (if (member "main" names)
+             (progn (while (member (format "frame%d" n) names) (setq n (1+ n)))
+                    (format "frame%d" n))
+           "main"))))))
 (add-hook 'after-make-frame-functions #'my-name-frame)
 ;; The startup frame exists before this file loads, so the hook never sees it.
 (mapc #'my-name-frame (frame-list))
