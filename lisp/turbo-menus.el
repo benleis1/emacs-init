@@ -270,6 +270,15 @@ That is a top border, one line per item, and a bottom border."
                lines)
        (list (concat (funcall edge "└" ?─ "┘") shadow))))))
 
+(defun turbo-menus--border-color ()
+  "Menu background nudged darker on light themes, lighter on dark ones."
+  (let* ((bg (face-background 'turbo-menus-face nil t))
+         (rgb (color-name-to-rgb bg)))
+    (when rgb
+      (if (< (+ (* 0.299 (nth 0 rgb)) (* 0.587 (nth 1 rgb)) (* 0.114 (nth 2 rgb))) 0.5)
+          (color-lighten-name bg 15)
+        (color-darken-name bg 15)))))
+
 (defun turbo-menus--alpha-params (parent)
   "Transparency parameters of PARENT.
 Menus then blend like the parent's mode line does."
@@ -310,7 +319,8 @@ column count."
                      `((parent-frame . ,parent) (minibuffer . nil) (undecorated . t)
                        (no-accept-focus . t) (no-focus-on-map . t) (skip-taskbar . t)
                        (no-other-frame . t) (unsplittable . t)
-                       (internal-border-width . 0) (child-frame-border-width . 0)
+                       (internal-border-width . 0)
+                       (child-frame-border-width . ,(if (eq kind 'menu) 2 0))
                        (background-color . ,(face-background 'turbo-menus-face nil t))
                        (foreground-color . ,(face-foreground 'turbo-menus-face nil t))
                        (left-fringe . 0) (right-fringe . 0)
@@ -327,6 +337,9 @@ column count."
                    (overlay-put o 'face (if flat 'turbo-menus-selection 'turbo-menus-highlight))
                    (delete-overlay o)
                    o))))
+      (when-let* (((eq kind 'menu))
+                  (color (turbo-menus--border-color)))
+        (set-face-background 'child-frame-border color frame))
       (set-window-buffer win buf)
       (set-window-dedicated-p win t)
       (set-window-hscroll win 0)
@@ -339,7 +352,7 @@ column count."
              (hpx (* (frame-char-height frame) (length lines)))
              (dw (max 0 (- wpx (window-body-width win t))))
              (dh (max 0 (- hpx (window-body-height win t)))))
-        (set-frame-size frame (+ (frame-pixel-width frame) dw) (+ hpx dh) t))
+        (set-frame-size frame (+ (frame-text-width frame) dw) (+ hpx dh) t))
       (make-frame-visible frame)
       (select-frame parent 'norecord)
       (turbo-menus--level-create :kind kind :frame frame :buffer buf :items items
