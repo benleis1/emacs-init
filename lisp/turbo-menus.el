@@ -676,6 +676,25 @@ list of item indices leading to the leaf."
            do (turbo-menus--set-index level i)
            when rest do (turbo-menus--open-submenu level i)))
 
+(defun turbo-menus--warp-to-selection ()
+  "Move the mouse pointer onto the selected item of the innermost level."
+  (let* ((level (or (turbo-menus--current) turbo-menus--bar))
+         (idx (turbo-menus--level-index level))
+         (frame (turbo-menus--level-frame level)))
+    (when (and idx (frame-live-p frame) (frame-live-p turbo-menus--parent))
+      (let* ((cw (frame-char-width frame))
+             (ch (frame-char-height frame))
+             (span (and (eq level turbo-menus--bar)
+                        (nth idx (turbo-menus--level-spans level))))
+             (x (if span
+                    (round (* cw (+ (1- (car span)) (/ (- (cdr span) (car span)) 2.0))))
+                  (* cw 2)))
+             (row (if span 0 (- idx (turbo-menus--level-offset level) -1))))
+        (set-mouse-pixel-position turbo-menus--parent
+                                  (+ (turbo-menus--level-left level) x)
+                                  (+ (turbo-menus--level-top level)
+                                     (round (* ch (+ row 0.5)))))))))
+
 (defun turbo-menus--search ()
   "Read a menu entry from the minibuffer and move the selection to it."
   (let* ((bar-idx (turbo-menus--level-index turbo-menus--bar))
@@ -694,7 +713,8 @@ list of item indices leading to the leaf."
                          (completing-read "Menu: " table nil t))
                      (quit nil)))))
     (if-let* ((path (cdr (assoc-string choice cands t))))
-        (turbo-menus--goto-path path)
+        (progn (turbo-menus--goto-path path)
+               (turbo-menus--warp-to-selection))
       (turbo-menus--bar-select bar-idx t))))
 
 (defun turbo-menus--key (ev)
