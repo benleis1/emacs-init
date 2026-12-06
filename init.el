@@ -4167,6 +4167,25 @@ editable field."
 (require 'menu-config)
 (add-hook 'elpaca-after-init-hook #'my-menu-config)
 
+(my-profile-mark "figlet")
+;;; Figlet
+(defun my-figlet-fonts ()
+  "Return a list of installed FIGlet font names."
+  (let* ((font-dir (string-trim (shell-command-to-string "figlet -I2")))
+         (files (when (file-directory-p font-dir)
+                  (directory-files font-dir nil "\\.flf\\'"))))
+    (mapcar #'file-name-sans-extension files)))
+
+(defun my-figlet-insert (text font)
+  "Insert TEXT rendered with FIGlet using FONT."
+  (interactive
+   (list (read-string "FIGlet text: ")
+         (completing-read "FIGlet font: " (my-figlet-fonts) nil t)))
+  (let ((args (if (string-empty-p font)
+                  (list text)
+                (list "-f" font text))))
+    (apply #'call-process "figlet" nil (current-buffer) nil args)))
+
 (my-profile-mark "Local.el loading")
 ;;; Local.el loading
 (when (file-exists-p (locate-user-emacs-file "lisp/local.el"))
