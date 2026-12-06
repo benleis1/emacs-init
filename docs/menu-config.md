@@ -1,10 +1,17 @@
 # menu
 
+                                                   __ _
+ _ __ ___   ___ _ __  _   _        ___ ___  _ __  / _(_) __ _
+| '_ ` _ \ / _ \ '_ \| | | |_____ / __/ _ \| '_ \| |_| |/ _` |
+| | | | | |  __/ | | | |_| |_____| (_| (_) | | | |  _| | (_| |
+|_| |_| |_|\___|_| |_|\__,_|      \___\___/|_| |_|_| |_|\__, |
+                                                        |___/
+
 Package-Requires: ((emacs "29.1"))
 
 # Commentary:
 
-Reorganizes six parts of the menu bar, motivated by the principles from kickingvegas/anju:
+Reorganizes seven parts of the menu bar, motivated by the principles from kickingvegas/anju:
 
 * File: drops Visit New File, Insert File and Recover Crashed Session, makes Open File… (always
   the minibuffer, never the GUI dialog) the top entry, and replaces the recentf Open Recent
@@ -14,12 +21,16 @@ Reorganizes six parts of the menu bar, motivated by the principles from kickingv
   using consult-buffer for Switch to Buffer.
 * Help: replaced wholesale with a short menu (manual in a new frame, documentation search,
   describe commands, tutorial, bug report) rather than patched entry by entry.
-* Edit: groups scattered editing commands into Select, Rectangle, Registers, Transpose,
-  Whitespace, Lines, Delete and Transform Text submenus, adds Duplicate, Align Regexp, Indent Region and
-  Comment/Uncomment, and points file search at consult-ripgrep.
-* Text: replaces the flat centering items with Center and Fill submenus.
-* Tools: removes Games, mail, news, web browsing, encryption, EDE and Semantic entries, replaces
-  Grep and project search with consult-ripgrep, and adds a ghostel terminal entry.
+* Edit: adds Duplicate, Select and Delete submenus and Word Count, drops Execute Command, and
+  points file search at consult-ripgrep.
+* Transform: a new menu after Edit that groups Rectangle, Transpose, Whitespace, Lines and Case
+  submenus with Align Regexp, Indent Region and Comment/Uncomment.  Unlike Text, which exists
+  only in `text-mode' buffers, it is global, so these commands stay available when editing code.
+* Text: replaces the flat centering items with Center and Fill submenus (`text-mode' buffers only).
+* Tools: removes Games, mail, news, web browsing, encryption, spell checking, EDE and Semantic
+  entries, replaces Grep and project search with consult-ripgrep, and adds Find All
+  Occurrences (consult-line, or occur without it), a Registers submenu and a ghostel terminal
+  entry.
 
 # Screenshots
 
@@ -32,10 +43,13 @@ Reorganizes six parts of the menu bar, motivated by the principles from kickingv
 <img src="../images/editmenu.png" width="100%" />
 </td>
 <td valign="top">
-<img src="../images/windowmenu.png" width="100%" />
+<img src="../images/transformmenu.png" width="100%" />
 </td>
 <td valign="top">
-<img src="../images/toolmenu.png" width="100%" />
+<img src="../images/windowsmenu.png" width="100%" />
+</td>
+<td valign="top">
+<img src="../images/toolsmenu.png" width="100%" />
 </td>
 <td valign="top">
 <img src="../images/helpmenu.png" width="100%" />
@@ -74,16 +88,22 @@ applies all of them and is called once from init.el.
   - [my-menu-reconfigure-help](#my-menu-reconfigure-help)
 - [Edit](#edit)
   - [my-menu-reconfigure-edit](#my-menu-reconfigure-edit)
+- [Transform](#transform)
+  - [my-menu-reconfigure-transform](#my-menu-reconfigure-transform)
 - [Text](#text)
   - [my-menu-reconfigure-text](#my-menu-reconfigure-text)
 - [Tools](#tools)
   - [my-menu-reconfigure-tools](#my-menu-reconfigure-tools)
+  - [my-menu-dired-here](#my-menu-dired-here)
 - [File](#file)
   - [my-menu-find-file](#my-menu-find-file)
   - [my-menu-reconfigure-file](#my-menu-reconfigure-file)
+  - [my-menu--move-options-to-file](#my-menu--move-options-to-file)
 - [Windows](#windows)
   - [my-menu--windows-buffer-entries](#my-menu--windows-buffer-entries)
   - [my-menu--take-file-entries](#my-menu--take-file-entries)
+  - [my-menu-new-frame](#my-menu-new-frame)
+  - [my-menu--use-named-new-frame](#my-menu--use-named-new-frame)
   - [my-menu--rebuild-windows-menu](#my-menu--rebuild-windows-menu)
   - [my-menu-reconfigure-windows](#my-menu-reconfigure-windows)
   - [my-menu-config](#my-menu-config)
@@ -215,7 +235,7 @@ add entries to it still reach the visible menu."
 
 ```
 (easy-menu-define my-rectangle-menu nil
-  "Rectangle submenu of the Edit menu."
+  "Rectangle submenu of the Transform menu."
   '("Rectangle"
     ["Cut" kill-rectangle :enable (and (use-region-p) (not buffer-read-only))
      :help "Kill the rectangle"]
@@ -241,7 +261,7 @@ add entries to it still reach the visible menu."
      :help "Delete whitespace in each line of the rectangle"]))
 
 (easy-menu-define my-registers-menu nil
-  "Registers submenu of the Edit menu."
+  "Registers submenu of the Tools menu."
   '("Registers"
     ["Copy Region to Register…" copy-to-register :enable (use-region-p)
      :help "Save the region in a register"]
@@ -270,7 +290,7 @@ add entries to it still reach the visible menu."
     ["List Registers" list-registers :help "Display a list of all nonempty registers"]))
 
 (easy-menu-define my-transpose-menu nil
-  "Transpose submenu of the Edit menu."
+  "Transpose submenu of the Transform menu."
   '("Transpose"
     :visible (not buffer-read-only)
     ["Characters" transpose-chars :help "Swap the characters around point"]
@@ -282,7 +302,7 @@ add entries to it still reach the visible menu."
     ["Balanced Expressions" transpose-sexps :help "Swap the balanced expressions around point"]))
 
 (easy-menu-define my-whitespace-menu nil
-  "Whitespace submenu of the Edit menu."
+  "Whitespace submenu of the Transform menu."
   '("Whitespace"
     :visible (not buffer-read-only)
     ["Join Line" join-line :help "Join this line to the previous one"]
@@ -295,7 +315,7 @@ add entries to it still reach the visible menu."
     ["Whitespace Cleanup" whitespace-cleanup :help "Clean up whitespace problems in the buffer"]))
 
 (easy-menu-define my-lines-menu nil
-  "Lines submenu of the Edit menu."
+  "Lines submenu of the Transform menu."
   '("Lines"
     :visible (not buffer-read-only)
     ["Flush Lines…" flush-lines :help "Delete lines containing matches for a regexp"]
@@ -325,9 +345,9 @@ add entries to it still reach the visible menu."
      :help "Kill up to, but not including, the next occurrence of a character"]
     ["Zap to…" zap-to-char :help "Kill up to and including the next occurrence of a character"]))
 
-(easy-menu-define my-transform-text-menu nil
-  "Transform Text submenu of the Edit menu."
-  '("Transform Text"
+(easy-menu-define my-case-menu nil
+  "Case submenu of the Transform menu."
+  '("Case"
     :visible (not buffer-read-only)
     ["Make Upper Case" upcase-region :enable (use-region-p)]
     ["Make Lower Case" downcase-region :enable (use-region-p)]
@@ -335,17 +355,15 @@ add entries to it still reach the visible menu."
 ```
 
 ## my-menu-reconfigure-edit
->Add grouped editing submenus and line commands to the Edit menu.
-The stock Fill item is hidden in `text-mode' buffers, where the Text
-menu has a Fill submenu. Search in Files uses `consult-ripgrep' if
-available, else the stock entry stays.
+>Add Duplicate, Select, Delete and Word Count to Edit; drop Execute Command.
+Fill is hidden in `text-mode' buffers, where Text has its own.
+Search in Files uses `consult-ripgrep' if available.
 
 ```
 (defun my-menu-reconfigure-edit ()
-  "Add grouped editing submenus and line commands to the Edit menu.
-The stock Fill item is hidden in `text-mode' buffers, where the Text
-menu has a Fill submenu. Search in Files uses `consult-ripgrep' if
-available, else the stock entry stays."
+  "Add Duplicate, Select, Delete and Word Count to Edit; drop Execute Command.
+Fill is hidden in `text-mode' buffers, where Text has its own.
+Search in Files uses `consult-ripgrep' if available."
   (easy-menu-add-item global-map '(menu-bar edit)
                       [duplicate-dwim duplicate-dwim
                                       :label "Duplicate"
@@ -353,49 +371,61 @@ available, else the stock entry stays."
                                       :visible (not buffer-read-only)]
                       'mark-whole-buffer)
   (easy-menu-add-item global-map '(menu-bar edit) my-select-menu 'separator-search)
+  (easy-menu-add-item global-map '(menu-bar edit) my-delete-menu 'separator-search)
   (when (fboundp 'consult-ripgrep)
     (define-key global-map [menu-bar edit search project-search]
                 '(menu-item "Search in Files…" consult-ripgrep
                             :help "Search files in the project or current directory with ripgrep")))
-  ;; Only NS builds have a Spell entry in the Edit menu; elsewhere anchor on the entry that follows it.
-  (let ((spell-anchor (if (assq 'spell (cdr (lookup-key global-map [menu-bar edit])))
-                          'spell
-                        'execute-extended-command)))
-    (dolist (item
-             (list my-rectangle-menu
-                   my-registers-menu
-                   my-transpose-menu
-                   my-whitespace-menu
-                   my-lines-menu
-                   my-delete-menu
-                   "--"
-                   my-transform-text-menu
-                   [align-regexp align-regexp
-                                 :label "Align Regexp…"
-                                 :help "Align the region using a rule read from the minibuffer"
-                                 :enable (use-region-p)
-                                 :visible (not buffer-read-only)]
-                   [indent-region indent-region
-                                  :label "Indent Region"
-                                  :help "Indent each nonblank line in the region"
-                                  :enable (use-region-p)
-                                  :visible (not buffer-read-only)]
-                   [comment-dwim comment-dwim
-                                 :label "Comment/Uncomment"
-                                 :help "Comment or uncomment the region or the current line"
-                                 :visible (not buffer-read-only)]
-                   "--"))
-      (easy-menu-add-item global-map '(menu-bar edit) item spell-anchor)))
   (easy-menu-add-item global-map '(menu-bar edit)
                       [count-words count-words
                                    :label "Word Count"
                                    :help "Count the words in the region, or in the buffer if no region is active"]
                       'execute-extended-command)
+  (define-key global-map [menu-bar edit execute-extended-command] nil t)
   (define-key global-map [menu-bar edit fill]
               '(menu-item "Fill" fill-region
                           :enable (and mark-active (not buffer-read-only))
                           :visible (not (derived-mode-p 'text-mode))
                           :help "Fill text in region to fit between left and right margin")))
+```
+
+# Transform
+
+## my-menu-reconfigure-transform
+>Add a Transform menu after Edit.
+Unlike the Text menu, which only exists in `text-mode' buffers, it is
+global, so these commands stay available when editing code.
+
+```
+(defun my-menu-reconfigure-transform ()
+  "Add a Transform menu after Edit.
+Unlike the Text menu, which only exists in `text-mode' buffers, it is
+global, so these commands stay available when editing code."
+  (let ((map (make-sparse-keymap "Transform")))
+    (define-key-after global-map [menu-bar transform]
+      `(menu-item "Transform" ,map) 'edit)
+    (dolist (item (list my-rectangle-menu
+                        "--"
+                        my-transpose-menu
+                        my-whitespace-menu
+                        my-lines-menu
+                        my-case-menu
+                        "--"
+                        [align-regexp align-regexp
+                                      :label "Align Regexp…"
+                                      :help "Align the region using a rule read from the minibuffer"
+                                      :enable (use-region-p)
+                                      :visible (not buffer-read-only)]
+                        [indent-region indent-region
+                                       :label "Indent Region"
+                                       :help "Indent each nonblank line in the region"
+                                       :enable (use-region-p)
+                                       :visible (not buffer-read-only)]
+                        [comment-dwim comment-dwim
+                                      :label "Comment/Uncomment"
+                                      :help "Comment or uncomment the region or the current line"
+                                      :visible (not buffer-read-only)]))
+      (easy-menu-add-item global-map '(menu-bar transform) item))))
 ```
 
 # Text
@@ -442,34 +472,65 @@ available, else the stock entry stays."
 # Tools
 
 ## my-menu-reconfigure-tools
->Remove mail, news, encryption, EDE, Semantic and Games from Tools.
-If `consult-ripgrep' is available, also replace Recursive Grep, Grep and
-project search with it. If `ghostel' is available, add a terminal entry.
+>Remove mail, news, encryption, EDE, Semantic, Spell and Games from Tools.
+Add a Registers submenu.  Use `consult-ripgrep' for Grep and project
+search, add Find All Occurrences (`consult-line' or `occur'), and add
+a terminal entry, if available.
 
 ```
 (defun my-menu-reconfigure-tools ()
-  "Remove mail, news, encryption, EDE, Semantic and Games from Tools.
-If `consult-ripgrep' is available, also replace Recursive Grep, Grep and
-project search with it. If `ghostel' is available, add a terminal entry."
+  "Remove mail, news, encryption, EDE, Semantic, Spell and Games from Tools.
+Add a Registers submenu.  Use `consult-ripgrep' for Grep and project
+search, add Find All Occurrences (`consult-line' or `occur'), and add
+a terminal entry, if available."
   (dolist (key '(games separator-games gnus rmail compose-mail directory-search
                        browse-web separator-net encryption-decryption
-                       separator-encryption-decryption ede semantic))
+                       separator-encryption-decryption ede semantic calendar simple-calculator shell-commands spell separator-spell))
     (define-key global-map (vector 'menu-bar 'tools key) nil t))
   (when (fboundp 'consult-ripgrep)
     (define-key global-map [menu-bar tools rgrep] nil t)
     (define-key global-map [menu-bar tools grep]
-                '(menu-item "Search Files (Ripgrep)…" consult-ripgrep
+                '(menu-item "Search Files (Ripgrep)..." consult-ripgrep
                             :help "Search files under a directory with ripgrep"))
     (define-key global-map [menu-bar tools project project-or-external-find-regexp] nil t)
     (define-key global-map [menu-bar tools project project-find-regexp]
                 '(menu-item "Search Project (Ripgrep)…" consult-ripgrep
                             :help "Search files in the current project with ripgrep")))
+  (easy-menu-add-item global-map '(menu-bar tools)
+                      (vector 'my-search-occurrences
+                              (if (fboundp 'consult-line) 'consult-line 'occur)
+                              :label "Find All Occurrences"
+                              :help "List all matches of a pattern in the current buffer")
+                      'compile)
   (when (fboundp 'ghostel)
     (easy-menu-add-item global-map '(menu-bar tools)
                         [ghostel ghostel
                                  :label "Terminal (Ghostel)"
                                  :help "Start a ghostel terminal"]
-                        'shell-commands)))
+                        'compile)
+    (easy-menu-add-item global-map '(menu-bar tools)
+			[erc-tls erc-tls :label "IRC (erc)"
+				 :hrelp "Start an IRC session"]
+			'calc))
+  (easy-menu-add-item global-map '(menu-bar tools) my-registers-menu)
+  (easy-menu-add-item global-map '(menu-bar tools)
+                      [my-dired my-menu-dired-here
+                                :label "Dired (Current Directory)"
+                                :help "Open Dired in the current directory"])
+  (easy-menu-add-item global-map '(menu-bar tools)
+                      [my-speedbar speedbar
+                                   :label "Speedbar"
+                                   :help "Show or hide the speedbar frame"]))
+```
+
+## my-menu-dired-here
+>Open Dired in the current buffer's directory.
+
+```
+(defun my-menu-dired-here ()
+  "Open Dired in the current buffer's directory."
+  (interactive)
+  (dired default-directory))
 ```
 
 # File
@@ -500,7 +561,7 @@ Drop Visit New File, Insert File and Recover Crashed Session; put Open
 File on top. If `consult-recent-file' is available, replace the recentf
 Open Recent submenu with a minibuffer Open Recent entry; otherwise the
 stock submenu stays."
-  (dolist (key '(new-file insert-file recover-session))
+  (dolist (key '(new-file insert-file recover-session open-directory project-dired))
     (define-key global-map (vector 'menu-bar 'file key) nil t))
   (when (fboundp 'consult-recent-file)
     (define-key global-map [menu-bar file Open\ Recent] nil t)
@@ -519,7 +580,28 @@ stock submenu stays."
       (setcdr file-map (delq entry (cdr file-map)))
       (setcdr head (cons entry (cdr head)))))
   (dolist (key '(separator-window separator-tab separator-frame))
-    (define-key global-map (vector 'menu-bar 'file key) nil t)))
+    (define-key global-map (vector 'menu-bar 'file key) nil t))
+  (my-menu--move-options-to-file))
+```
+
+## my-menu--move-options-to-file
+>Move the whole Options menu into a submenu of File, above Quit.
+The Options keymap is shared, so packages that add entries to it still
+reach the visible submenu.
+
+```
+(defun my-menu--move-options-to-file ()
+  "Move the whole Options menu into a submenu of File, above Quit.
+The Options keymap is shared, so packages that add entries to it still
+reach the visible submenu."
+  (let ((options (lookup-key global-map [menu-bar options]))
+        (file-map (lookup-key global-map [menu-bar file])))
+    (when (keymapp options)
+      (define-key global-map [menu-bar options] nil t)
+      (define-key-after file-map [separator-options] '(menu-item "--") 'print)
+      (define-key-after file-map [options]
+        `(menu-item "Settings" ,options :help "Customize Emacs options")
+        'separator-options))))
 ```
 
 # Windows
@@ -580,6 +662,32 @@ Switch to Buffer uses `consult-buffer' if available, else `switch-to-buffer'."
                       keys))))
 ```
 
+## my-menu-new-frame
+>Create a new frame called NAME; an empty NAME keeps the default name.
+
+```
+(defun my-menu-new-frame (name)
+  "Create a new frame called NAME; an empty NAME keeps the default name."
+  (interactive "sFrame name: ")
+  (select-frame-set-input-focus
+   (make-frame (and (not (string-empty-p name)) `((name . ,name))))))
+```
+
+## my-menu--use-named-new-frame
+>Return ENTRIES with the New Frame command replaced by `my-menu-new-frame'.
+
+```
+(defun my-menu--use-named-new-frame (entries)
+  "Return ENTRIES with the New Frame command replaced by `my-menu-new-frame'."
+  (mapcar (lambda (entry)
+            (if (eq (car entry) 'make-frame)
+                (let ((copy (copy-sequence entry)))
+                  (setcar (nthcdr 3 copy) 'my-menu-new-frame)
+                  copy)
+              entry))
+          entries))
+```
+
 ## my-menu--rebuild-windows-menu
 >Lay out the Windows menu: windows, buffers, frames, then text size.
 The list of buffers is dropped, and the Frames submenu that Emacs adds when
@@ -620,20 +728,22 @@ Place window, tab and frame commands there."
   (setq my-menu--windows-groups
         (list (cons 'windows (my-menu--take-file-entries
                               '(new-window-below new-window-on-right one-window)))
-              (cons 'frames (my-menu--take-file-entries
-                             '(make-frame make-frame-on-display make-frame-on-monitor
-                                          delete-this-frame undelete-last-deleted-frame
-                                          undelete-frame-mode)))))
+              (cons 'frames (my-menu--use-named-new-frame
+                             (my-menu--take-file-entries
+                              '(make-frame make-frame-on-display make-frame-on-monitor
+                                           delete-this-frame undelete-last-deleted-frame
+                                           undelete-frame-mode))))))
   (my-menu--take-file-entries '(make-tab close-tab))
   (define-key global-map [menu-bar buffer] (cons "Windows" global-buffers-menu-map))
   (advice-add 'menu-bar-update-buffers :after #'my-menu--rebuild-windows-menu)
   (menu-bar-update-buffers t))
 ```
 
+####autoload
+
 ## my-menu-config
 >Apply every menu bar reorganization in this file.
 
-####autoload
 ```
 (defun my-menu-config ()
   "Apply every menu bar reorganization in this file."
@@ -641,6 +751,7 @@ Place window, tab and frame commands there."
   (my-menu-reconfigure-windows)
   (my-menu-reconfigure-help)
   (my-menu-reconfigure-edit)
+  (my-menu-reconfigure-transform)
   (my-menu-reconfigure-text)
   (my-menu-reconfigure-tools))
 

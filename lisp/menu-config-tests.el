@@ -23,7 +23,7 @@
     ((menu-bar tools)
      rgrep grep games separator-games gnus rmail compose-mail directory-search browse-web
      separator-net encryption-decryption separator-encryption-decryption ede semantic
-     shell-commands project)
+     shell-commands project spell separator-spell compile)
     ((menu-bar tools project)
      project-or-external-find-regexp project-find-regexp))
   "Alist of (MENU-PATH . KEYS): stock entries menu-config.el removes, replaces or anchors on.")

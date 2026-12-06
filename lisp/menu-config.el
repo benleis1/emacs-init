@@ -1,5 +1,12 @@
 ;;; menu-config.el --- Menu bar reorganization, adapted from anju -*- lexical-binding: t -*-
 
+;;                                                    __ _
+;;  _ __ ___   ___ _ __  _   _        ___ ___  _ __  / _(_) __ _
+;; | '_ ` _ \ / _ \ '_ \| | | |_____ / __/ _ \| '_ \| |_| |/ _` |
+;; | | | | | |  __/ | | | |_| |_____| (_| (_) | | | |  _| | (_| |
+;; |_| |_| |_|\___|_| |_|\__,_|      \___\___/|_| |_|_| |_|\__, |
+;;                                                         |___/
+
 ;; Package-Requires: ((emacs "29.1"))
 
 ;;; Commentary:
@@ -20,9 +27,10 @@
 ;;   submenus with Align Regexp, Indent Region and Comment/Uncomment.  Unlike Text, which exists
 ;;   only in `text-mode' buffers, it is global, so these commands stay available when editing code.
 ;; * Text: replaces the flat centering items with Center and Fill submenus (`text-mode' buffers only).
-;; * Tools: removes Games, mail, news, web browsing, encryption, EDE and Semantic entries, replaces
-;;   Grep and project search with consult-ripgrep, and adds a Registers submenu and a ghostel
-;;   terminal entry.
+;; * Tools: removes Games, mail, news, web browsing, encryption, spell checking, EDE and Semantic
+;;   entries, replaces Grep and project search with consult-ripgrep, and adds Find All
+;;   Occurrences (consult-line, or occur without it), a Registers submenu and a ghostel terminal
+;;   entry.
 ;;
 ;; # Screenshots
 ;;
@@ -35,10 +43,13 @@
 ;; <img src="../images/editmenu.png" width="100%" />
 ;; </td>
 ;; <td valign="top">
-;; <img src="../images/windowmenu.png" width="100%" />
+;; <img src="../images/transformmenu.png" width="100%" />
 ;; </td>
 ;; <td valign="top">
-;; <img src="../images/toolmenu.png" width="100%" />
+;; <img src="../images/windowsmenu.png" width="100%" />
+;; </td>
+;; <td valign="top">
+;; <img src="../images/toolsmenu.png" width="100%" />
 ;; </td>
 ;; <td valign="top">
 ;; <img src="../images/helpmenu.png" width="100%" />
@@ -379,12 +390,13 @@ global, so these commands stay available when editing code."
 ;;; Tools
 
 (defun my-menu-reconfigure-tools ()
-  "Remove mail, news, encryption, EDE, Semantic and Games from Tools.
+  "Remove mail, news, encryption, EDE, Semantic, Spell and Games from Tools.
 Add a Registers submenu.  Use `consult-ripgrep' for Grep and project
-search, and add a terminal entry, if each is available."
+search, add Find All Occurrences (`consult-line' or `occur'), and add
+a terminal entry, if available."
   (dolist (key '(games separator-games gnus rmail compose-mail directory-search
                        browse-web separator-net encryption-decryption
-                       separator-encryption-decryption ede semantic calendar simple-calculator shell-commands))
+                       separator-encryption-decryption ede semantic calendar simple-calculator shell-commands spell separator-spell))
     (define-key global-map (vector 'menu-bar 'tools key) nil t))
   (when (fboundp 'consult-ripgrep)
     (define-key global-map [menu-bar tools rgrep] nil t)
@@ -395,6 +407,12 @@ search, and add a terminal entry, if each is available."
     (define-key global-map [menu-bar tools project project-find-regexp]
                 '(menu-item "Search Project (Ripgrep)…" consult-ripgrep
                             :help "Search files in the current project with ripgrep")))
+  (easy-menu-add-item global-map '(menu-bar tools)
+                      (vector 'my-search-occurrences
+                              (if (fboundp 'consult-line) 'consult-line 'occur)
+                              :label "Find All Occurrences"
+                              :help "List all matches of a pattern in the current buffer")
+                      'compile)
   (when (fboundp 'ghostel)
     (easy-menu-add-item global-map '(menu-bar tools)
                         [ghostel ghostel
