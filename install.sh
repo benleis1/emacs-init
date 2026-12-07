@@ -55,6 +55,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+read -r -p "About to install in $dest. Continue? [y/N] " -n 1 reply
+echo # Move to a new line after single-character input
+if [[ "$reply" =~ ^[Yy]$ ]]; then
+    echo "Continuing..."
+else
+    echo "Aborted."
+    exit 3
+fi
+
 case "$dest" in
   "~") dest="$HOME" ;;
   "~/"*) dest="$HOME/${dest#"~/"}" ;;

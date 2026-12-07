@@ -423,7 +423,7 @@ a terminal entry, if available."
                         'compile)
     (easy-menu-add-item global-map '(menu-bar tools)
 			[erc-tls erc-tls :label "IRC (erc)"
-				 :hrelp "Start an IRC session"]
+				 :help "Start an IRC session"]
 			'calc))
   (easy-menu-add-item global-map '(menu-bar tools) my-registers-menu)
   (easy-menu-add-item global-map '(menu-bar tools)
