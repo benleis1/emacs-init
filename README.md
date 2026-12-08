@@ -404,6 +404,7 @@ Further writeups live in the docs directory:
 - [SQL](#sql)
 - [ilist-plus](#ilist-plus)
   - [my-desktop-mark-secondary-frame](#my-desktop-mark-secondary-frame)
+  - [my-name-frame](#my-name-frame)
   - [my-desktop-autosave](#my-desktop-autosave)
   - [my-desktop-start-autosave](#my-desktop-start-autosave)
 - [Excorporate setup.](#excorporate-setup)
@@ -426,6 +427,10 @@ Further writeups live in the docs directory:
   - [my-erc-return](#my-erc-return)
 - [Config diagnostics](#config-diagnostics)
 - [Menu bar reorganization](#menu-bar-reorganization)
+  - [my-menu-open](#my-menu-open)
+  - [my-figlet-fonts](#my-figlet-fonts)
+- [Figlet](#figlet)
+  - [my-figlet-insert](#my-figlet-insert)
 - [Local.el loading](#localel-loading)
 - [GC tuning](#gc-tuning)
 - [init.el ends here](#initel-ends-here)
@@ -1451,6 +1456,8 @@ fully activated first.
 Load all of my custom tab-line config.
 ```
 (use-package tab-plus
+  ;; For local testing
+  ;;  :load-path "~/dev/tab-plus/"
   :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
   :config
   (tab-plus-mode 1)
@@ -4589,6 +4596,34 @@ real frame already exists (tear-offs, C-x 5 2, ...) is marked `desktop-dont-save
 (add-hook 'after-make-frame-functions #'my-desktop-mark-secondary-frame)
 ```
 
+## my-name-frame
+>Give FRAME a default name unless it already has an explicit one.
+
+Give every top-level GUI frame an explicit name: "main" for the first, "frameN" for the rest.
+The frame name is the window title, so this is what the macOS Window menu and the Buffers >
+Frames menu list (an unset `frame-title-format' leaves them blank).  Rename with `set-frame-name'.
+```
+(defun my-name-frame (frame)
+  "Give FRAME a default name unless it already has an explicit one."
+  (when (and (display-graphic-p frame)
+             (not (frame-parent frame))
+             (not (frame-parameter frame 'explicit-name)))
+    (let ((names (mapcar (lambda (f) (frame-parameter f 'name))
+                         (delq frame (frame-list))))
+          (n 2))
+      (with-selected-frame frame
+        (set-frame-name
+         (if (member "main" names)
+             (progn (while (member (format "frame%d" n) names) (setq n (1+ n)))
+                    (format "frame%d" n))
+           "main"))))))
+(add-hook 'after-make-frame-functions #'my-name-frame)
+```
+The startup frame exists before this file loads, so the hook never sees it.
+```
+(mapc #'my-name-frame (frame-list))
+```
+
 Desktop files saved before this may hold several frames; restore just the first.
 ```
 (define-advice desktop-restore-frameset (:before () my-primary-only)
@@ -5183,6 +5218,50 @@ ghostel) are `fboundp' when `my-menu-config' checks for them.
 ```
 (require 'menu-config)
 (add-hook 'elpaca-after-init-hook #'my-menu-config)
+```
+
+## my-menu-open
+>Popup the menu.
+
+Layer turbo-menus on of that.
+```
+(defun my-menu-open ()
+  "Popup the menu."
+  (interactive)
+  (require 'turbo-menus)
+  (turbo-menus-open))
+
+(global-set-key (kbd "C-c m") 'my-menu-open)
+
+(my-profile-mark "figlet")
+```
+
+## my-figlet-fonts
+
+>Return a list of installed FIGlet font names.
+# Figlet
+```
+(defun my-figlet-fonts ()
+  "Return a list of installed FIGlet font names."
+  (let* ((font-dir (string-trim (shell-command-to-string "figlet -I2")))
+         (files (when (file-directory-p font-dir)
+                  (directory-files font-dir nil "\\.flf\\'"))))
+    (mapcar #'file-name-sans-extension files)))
+```
+
+## my-figlet-insert
+>Insert TEXT rendered with FIGlet using FONT.
+
+```
+(defun my-figlet-insert (text font)
+  "Insert TEXT rendered with FIGlet using FONT."
+  (interactive
+   (list (read-string "FIGlet text: ")
+         (completing-read "FIGlet font: " (my-figlet-fonts) nil t)))
+  (let ((args (if (string-empty-p font)
+                  (list text)
+                (list "-f" font text))))
+    (apply #'call-process "figlet" nil (current-buffer) nil args)))
 
 (my-profile-mark "Local.el loading")
 ```
