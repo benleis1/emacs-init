@@ -2275,7 +2275,21 @@ Either way the file path or URI is also added to the kill ring."
   ;; add onto project-switch
   (setq project-switch-commands  (cl-remove 'project-eshell  project-switch-commands :key #'car))
 
-  (add-to-list 'project-switch-commands '(ghostel-project "Ghostel" ?t) t)
+  (defun my-ghostel-project-switch ()
+    "Start or visit the project's ghostel and show the Project tab filter.
+A newly created shell gets the project root as its tab title."
+    (interactive)
+    (let* ((root (project-root (project-current t)))
+           (existing (get-buffer (ghostel--project-buffer-name root)))
+           (buf (call-interactively #'ghostel-project)))
+      (when (and (not existing) (buffer-live-p buf))
+        (with-current-buffer buf
+          (my-ghostel-set-title
+           (file-name-nondirectory (directory-file-name root))))))
+    (when (fboundp 'tab-plus-select-group)
+      (tab-plus-select-group "Project")))
+
+  (add-to-list 'project-switch-commands '(my-ghostel-project-switch "Ghostel" ?t) t)
   )
 
 
