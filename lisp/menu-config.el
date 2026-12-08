@@ -442,13 +442,6 @@ a terminal entry, if available."
 
 ;;; File
 
-(defun my-menu-find-file ()
-  "Run `find-file' with the minibuffer, not the native GUI file dialog."
-  (interactive)
-  (let ((use-file-dialog nil)
-        (use-dialog-box nil))
-    (call-interactively #'find-file)))
-
 (defun my-menu-reconfigure-file ()
   "Reconfig the File menu.
 Drop Visit New File, Insert File and Recover Crashed Session; put Open
@@ -465,7 +458,7 @@ stock submenu stays."
                                      :help "Pick a recently opened file"]
                         'project-open-file))
   (define-key global-map [menu-bar file open-file]
-              '(menu-item "Open File…" my-menu-find-file
+              '(menu-item "Open File" find-file
                           :help "Read an existing file or create a new one into an Emacs buffer"))
   (let* ((file-map (lookup-key global-map [menu-bar file]))
          (entry (assq 'open-file file-map))
@@ -531,6 +524,11 @@ Switch to Buffer uses `consult-buffer' if available, else `switch-to-buffer'."
                   :help "Select the next window"))
   "Window entries added to the Windows menu after those taken from File.")
 
+(defconst my-menu--windows-frame-extra-entries
+  '((toggle-frame-maximized menu-item "Toggle Maximized Frame" toggle-frame-maximized
+                            :help "Maximize or restore the selected frame"))
+  "Frame entries added to the Windows menu after those taken from File.")
+
 (defun my-menu--take-file-entries (keys)
   "Remove the File menu entries named by KEYS and return them in that order."
   (let ((file-map (lookup-key global-map [menu-bar file])))
@@ -555,11 +553,32 @@ Switch to Buffer uses `consult-buffer' if available, else `switch-to-buffer'."
               entry))
           entries))
 
+(defun my-menu--select-frame-submenu ()
+  "Return a Frames menu entry for the live top-level GUI frames, or nil if under two.
+Emacs's own submenu also lists child frames (turbo-menus levels, posframes), which
+have blank names and may be deleted by the time they are picked."
+  (let ((frames (seq-filter (lambda (f)
+                              (and (frame-live-p f) (not (frame-parent f))
+                                   (not (frame-initial-p f))))
+                            (frame-list))))
+    (when (cdr frames)
+      `(frames menu-item "Frames"
+               (keymap "Select Frame"
+                       ,@(let ((n 0))
+                           (mapcar (lambda (frame)
+                                     (cons (intern (format "my-frame-%d" (setq n (1+ n))))
+                                           (cons (frame-parameter frame 'name)
+                                                 (lambda ()
+                                                   (interactive)
+                                                   (when (frame-live-p frame)
+                                                     (menu-bar-select-frame frame))))))
+                                   frames)))))))
+
 (defun my-menu--rebuild-windows-menu (&rest _)
   "Lay out the Windows menu: windows, buffers, frames, then text size.
-The list of buffers is dropped, and the Frames submenu that Emacs adds when
-several frames exist goes at the end of the frames group."
-  (let* ((frames (assq 'frames (cdr global-buffers-menu-map)))
+The list of buffers is dropped, and a Frames submenu of the real top-level frames
+goes at the end of the frames group when several exist."
+  (let* ((frames (my-menu--select-frame-submenu))
          (groups (list (append (cdr (assq 'windows my-menu--windows-groups))
                                my-menu--windows-extra-entries)
                        (my-menu--windows-buffer-entries)
@@ -583,12 +602,13 @@ Place window, tab and frame commands there."
   (setq my-menu--windows-groups
         (list (cons 'windows (my-menu--take-file-entries
                               '(new-window-below new-window-on-right one-window)))
-              (cons 'frames (my-menu--use-named-new-frame
-                             (my-menu--take-file-entries
-                              '(make-frame make-frame-on-display make-frame-on-monitor
-                                           delete-this-frame undelete-last-deleted-frame
-                                           undelete-frame-mode))))))
-  (my-menu--take-file-entries '(make-tab close-tab))
+              (cons 'frames (append
+                             (my-menu--use-named-new-frame
+                              (my-menu--take-file-entries
+                               '(make-frame make-frame-on-monitor delete-this-frame
+                                            undelete-last-deleted-frame undelete-frame-mode)))
+                             my-menu--windows-frame-extra-entries))))
+  (my-menu--take-file-entries '(make-frame-on-display make-tab close-tab))
   (define-key global-map [menu-bar buffer] (cons "Windows" global-buffers-menu-map))
   (advice-add 'menu-bar-update-buffers :after #'my-menu--rebuild-windows-menu)
   (menu-bar-update-buffers t))

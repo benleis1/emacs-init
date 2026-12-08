@@ -856,12 +856,13 @@ Each entry is the position of a unique letter, or nil if none."
   "Open a terminal-style drop-down menu bar built from KEYMAP in child frames.
 KEYMAP defaults to the current menu bar. This only works for GUI mode."
   (interactive)
-  (unless (display-graphic-p) (user-error "turbo-menus needs a graphical frame"))
-  (run-hooks 'menu-bar-update-hook)
-  (turbo-menus--sync-faces)
-  (let ((result (turbo-menus--modal keymap)))
-    (when (eq (car-safe result) 'run)
-      (turbo-menus--call (nth 1 result) (nth 2 result)))))
+  (let ((use-file-dialog nil))
+    (unless (display-graphic-p) (user-error "turbo-menus needs a graphical frame"))
+    (run-hooks 'menu-bar-update-hook)
+    (turbo-menus--sync-faces)
+    (let ((result (turbo-menus--modal keymap)))
+      (when (eq (car-safe result) 'run)
+        (turbo-menus--call (nth 1 result) (nth 2 result))))))
 
 (defun turbo-menus--modal (keymap)
   "Run the menu loop for KEYMAP and return its result.
