@@ -1487,7 +1487,15 @@ Control + a number key which are closer than the function keys and not in use.
 (global-set-key (kbd "s-]") 'tab-plus-next-view)
 (global-set-key (kbd "s-[") 'tab-plus-prev-view)
 (global-set-key (kbd "C-c g") 'tab-plus-select-group)
-(global-set-key (kbd "C-c t") 'ghostel)
+(defun my-ghostel-dwim (&optional arg)
+  "Open or reuse the current project's ghostel, else the global `ghostel'.
+ARG is passed through to either command."
+  (interactive "P")
+  (if (project-current nil)
+      (ghostel-project arg)
+    (ghostel arg)))
+
+(global-set-key (kbd "C-c t") 'my-ghostel-dwim)
 ```
 
 I hit cmd-x too often expecting M-x which is dangerous so just bind it to that

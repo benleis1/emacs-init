@@ -1392,3 +1392,127 @@ changes, which is why the refresh is deferred to a timer."
     (should (string-match-p "function ‘my-probe-undefined-function’ is not known" output))
     (should (string-match-p "free variable ‘my-probe-undefined-variable’" output))
     (should (string-match-p "free variable ‘my-probe-bare-symbol’" output))))
+
+;;; tab-plus project filter
+;; With a window's tab filter on "Project", opening and closing buffers of any
+;; kind (files, scratch-like text buffers, ghostel terminals) must keep that
+;; window on the same project.
+
+(defun my/tests--make-project (name)
+  "Create a git project directory NAME in a temp dir and return its root."
+  (let ((root (file-name-as-directory
+               (file-truename (make-temp-file (format "tp-%s-" name) t)))))
+    (call-process "git" nil nil nil "init" "-q" root)
+    (dolist (f '("main.txt" "extra.txt" "more.txt"))
+      (write-region (format "%s %s\n" name f) nil (expand-file-name f root) nil 'silent))
+    root))
+
+(defun my/tests--tab-click (window buffer)
+  "Return a fake tab-line mouse-1 event in WINDOW on BUFFER's tab."
+  (list 'mouse-1
+        (list window 'tab-line '(0 . 0) 0
+              (cons (propertize "xxxxxxxx" 'tab `(tab (buffer . ,buffer))) 0)
+              0 '(0 . 0) nil '(0 . 0) '(0 . 0))))
+
+(defun my/tests--tab-buffers ()
+  "Return the buffers of the selected window's current tab line."
+  (mapcar (lambda (tab) (alist-get 'buffer (cdr tab))) (tab-plus--get-tabs)))
+
+(defun my/tests--assert-project-filter (root what)
+  "Assert the selected window is filtered to project ROOT after WHAT."
+  ;; Redisplay would run this hook; batch mode never redisplays.
+  (tab-plus--auto-track-selected-window)
+  (let ((tabs (my/tests--tab-buffers)))
+    (should (equal (list what (window-parameter nil 'tab-line-group)) (list what "Project")))
+    (should (equal (list what (tab-plus-buffer-project-root (current-buffer))) (list what root)))
+    (should (memq (current-buffer) tabs))
+    (should (equal (list what (seq-remove (lambda (b)
+                                            (equal (tab-plus-buffer-project-root b) root))
+                                          tabs))
+                   (list what nil)))))
+
+(ert-deftest my/test-tab-plus-project-filter-survives-open-and-close ()
+  "The Project tab filter stays on the same project through opens and closes."
+  (skip-unless (bound-and-true-p tab-plus-mode))
+  (skip-unless (executable-find "git"))
+  (skip-unless (my/tests--ghostel-available-p))
+  (let* ((roots (list (my/tests--make-project "one") (my/tests--make-project "two")))
+         (old-views tab-plus-views)
+         (old-sel (frame-parameter nil 'tab-line-sel-view))
+         ;; (VIEW-NAME FOCUS-ROOT FOREIGN-ROOT)
+         (plan `(("tp-alpha" ,(nth 0 roots) ,(nth 1 roots))
+                 ("tp-beta" ,(nth 1 roots) ,(nth 0 roots))
+                 ("tp-gamma" ,(nth 0 roots) ,(nth 1 roots))))
+         (made nil)
+         (kill-buffer-query-functions nil))
+    (cl-flet* ((track (b) (push b made) b)
+               (show-file (root name)
+                 (let ((default-directory root))
+                   (switch-to-buffer (track (find-file-noselect (expand-file-name name root))))))
+               (show-term (root)
+                 (let ((default-directory root))
+                   (switch-to-buffer (track (save-window-excursion (ghostel '(4)))))))
+               (show-text (root name)
+                 (let ((buf (track (generate-new-buffer name))))
+                   (with-current-buffer buf
+                     (text-mode)
+                     (setq default-directory root))
+                   (switch-to-buffer buf)))
+               (close-tab (buffer)
+                 (tab-plus--close-tab (my/tests--tab-click (selected-window) buffer))))
+      (unwind-protect
+          (save-window-excursion
+            (delete-other-windows)
+            (setq tab-plus-views (list (make-tab-plus-view :name "tp-start")))
+            (set-frame-parameter nil 'tab-line-sel-view 0)
+            (pcase-dolist (`(,view ,root ,foreign) plan)
+              (tab-plus-new-view view)
+              (show-file foreign "main.txt")
+              (show-file root "main.txt")
+              (let ((term (show-term root)))
+                (should (equal (tab-plus-buffer-project-root term) root)))
+              (show-file root "main.txt")
+              (tab-plus-select-group "Project")
+              (my/tests--assert-project-filter root (format "%s: select Project" view))
+              (my/tests--assert-project-filter root (format "%s: initial" view))
+
+              (show-file root "extra.txt")
+              (my/tests--assert-project-filter root (format "%s: open file" view))
+              (show-term root)
+              (my/tests--assert-project-filter root (format "%s: open terminal" view))
+              (let ((text (show-text root (format "%s-notes" view))))
+                (my/tests--assert-project-filter root (format "%s: open text buffer" view))
+                (close-tab text)
+                (should-not (buffer-live-p text))
+                (my/tests--assert-project-filter root (format "%s: close text buffer" view)))
+              (let ((term (show-term root)))
+                (my/tests--assert-project-filter root (format "%s: open second terminal" view))
+                (close-tab term)
+                (should-not (buffer-live-p term))
+                (my/tests--assert-project-filter root (format "%s: close terminal" view)))
+              (let ((file (show-file root "more.txt")))
+                (show-text root (format "%s-scratch" view))
+                (close-tab file)
+                (should-not (buffer-live-p file))
+                (my/tests--assert-project-filter root (format "%s: close background tab" view)))
+              (show-term root)
+              (kill-buffer (current-buffer))
+              (my/tests--assert-project-filter root (format "%s: kill terminal" view))
+              (show-file root "more.txt")
+              (kill-buffer (current-buffer))
+              (my/tests--assert-project-filter root (format "%s: kill file" view)))
+            ;; Every view must come back on its own project filter.
+            (dolist (spec (append plan (list (car plan))))
+              (tab-plus-switch-view-by-name (car spec))
+              (my/tests--assert-project-filter (nth 1 spec) (format "%s: view switch" (car spec)))))
+        (setq tab-plus-views old-views)
+        (set-frame-parameter nil 'tab-line-sel-view old-sel)
+        (set-window-parameter nil 'tab-line-group nil)
+        (dolist (b made)
+          (when (buffer-live-p b)
+            (when-let* ((proc (get-buffer-process b)))
+              (set-process-query-on-exit-flag proc nil))
+            (let ((kill-buffer-query-functions nil))
+              (kill-buffer b))))
+        (dolist (r roots)
+          (delete-directory r t))))))
