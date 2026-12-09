@@ -1003,13 +1003,15 @@ Customize the thresholds via `my-max-auto-revert-size'."
 ;; Brief pulse/highlight for various motions
 (use-package pulsar
   :ensure t
+  ;; Loaded at the first idle moment instead of at startup; saves ~7 ms.
+  :defer 1
   :init
   ;; Alias resolution walks the whole obarray each time `pulsar-mode' turns on in a buffer, which
-  ;; is costly at startup. Do it once after init instead.
+  ;; is costly. Do it once, before the global mode is enabled below.
   (setq pulsar-resolve-pulse-function-aliases nil)
-  (add-hook 'elpaca-after-init-hook #'pulsar-resolve-function-aliases)
-  (pulsar-global-mode 1)
   :config
+  (pulsar-resolve-function-aliases)
+  (pulsar-global-mode 1)
   (setq pulsar-delay .1)
   (setq pulsar-iterations 15)
   (setq pulsar-face 'pulsar-cyan)
@@ -1127,6 +1129,8 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 (my-profile-mark "elpaca-wait 2 (everything up to modeline)")
 (elpaca-wait)
 (my-profile-mark "modeline (after elpaca-wait 2)")
+;; The modeline renders `appt-mode-string' before appt is loaded (appt loads at idle, see below).
+(defvar appt-mode-string nil)
 (load "modeline")
 (my-modeline-mode 1)
 
@@ -1560,6 +1564,8 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
 ;; Set warning time in minutes before the event
 (use-package appt
   :ensure nil
+  ;; Loading appt pulls in calendar and diary-lib (~20 ms); nothing needs it before the first idle moment.
+  :defer 1
   :config
   (setq appt-message-warning-time 10)
 
@@ -3615,7 +3621,18 @@ does not use."
 
 ;; Group `use-package` declarations under their own imenu heading.
 ;; Also extract all the ;;; sections.
-(add-hook 'emacs-lisp-mode-hook #'flymake-mode)
+;; Turning on flymake in the startup *scratch* buffer loads flymake and costs ~90 ms before the first
+;; frame is shown, so it is deferred to idle time there.
+(defun my-flymake-enable-elisp ()
+  "Enable `flymake-mode', deferred to idle time in the startup *scratch* buffer."
+  (if (and (not buffer-file-name) (string= (buffer-name) "*scratch*"))
+      (run-with-idle-timer 0.5 nil
+                           (lambda (buf)
+                             (when (buffer-live-p buf)
+                               (with-current-buffer buf (flymake-mode))))
+                           (current-buffer))
+    (flymake-mode)))
+(add-hook 'emacs-lisp-mode-hook #'my-flymake-enable-elisp)
 (add-hook 'emacs-lisp-mode-hook
           (lambda ()
 	    (setq-local imenu-depth 2)
@@ -3652,6 +3669,8 @@ does not use."
   ;; For local test/dev when turned on.
   ;;:load-path "~/dev/ilist-plus/"
   :ensure (:host github :repo "benleis1/ilist-plus")
+  ;; Idle load instead of at startup; saves ~16 ms.
+  :defer 1
   :init
   ;; Bind the fixed pitch icon font for the imenu modeline
   (setq ilist-plus-fixed-font my-default-fixed-pitch-font)
@@ -4120,10 +4139,15 @@ editable field."
 
 (use-package consult
   :ensure t
+  ;; Replace switch-buffers with consult-buffer.  Binding through :bind autoloads consult on first use instead of
+  ;; loading it (~10 ms) at startup.
+  :bind ("C-x b" . consult-buffer)
+  :init
+  ;; Route xref (e.g. eglot's jump-to-definition/references in Java) through
+  ;; consult's UI instead of the default *xref* buffer.
+  (setq xref-show-xrefs-function #'consult-xref
+        xref-show-definitions-function #'consult-xref)
   :config
-  ;; Replace switch-buffers with consult-buffer
-  (keymap-global-set "C-x b" 'consult-buffer)
-
   ;; live preview when M-. is pressed rather than automatically since it easily
   ;; splits the window
   (setq consult-preview-key "M-.")
@@ -4148,12 +4172,7 @@ editable field."
           (cl-loop for src in consult-buffer-sources
                    collect src
                    when (eq src 'consult-source-buffer)
-                   collect 'my-consult-source-ghostel)))
-
-  ;; Route xref (e.g. eglot's jump-to-definition/references in Java) through
-  ;; consult's UI instead of the default *xref* buffer.
-  (setq xref-show-xrefs-function #'consult-xref
-        xref-show-definitions-function #'consult-xref))
+                   collect 'my-consult-source-ghostel))))
 
 (my-profile-mark "temptemp - try out new builtin completion")
 ;;; Configure builtin completion code in emacs 31.
@@ -4161,7 +4180,8 @@ editable field."
 (when (> emacs-major-version 30)
   (use-package completion-preview
     :ensure nil
-    :demand t
+    ;; Idle load instead of :demand; saves ~10 ms of startup.
+    :defer 1
     :bind
     ( :map completion-preview-active-mode-map
       ("M-i" . completion-preview-insert-word)
