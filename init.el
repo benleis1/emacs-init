@@ -1158,7 +1158,7 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 (global-set-key (kbd "s-]") 'tab-plus-next-view)
 (global-set-key (kbd "s-[") 'tab-plus-prev-view)
 (global-set-key (kbd "C-c g") 'tab-plus-select-group)
-(global-set-key (kbd "C-c t") 'ghostel)
+(global-set-key (kbd "C-c t") 'my-ghostel-dwim)
 
 ;; I hit cmd-x too often expecting M-x which is dangerous so just bind it to that
 (global-set-key (kbd "s-x") 'execute-extended-command)
@@ -2275,21 +2275,46 @@ Either way the file path or URI is also added to the kill ring."
   ;; add onto project-switch
   (setq project-switch-commands  (cl-remove 'project-eshell  project-switch-commands :key #'car))
 
+  (defun my-ghostel-project (&optional arg)
+    "Run `ghostel-project' with ARG, titling the shell if it was newly started.
+The title is the project root's directory name."
+    (let* ((root (project-root (project-current t)))
+           (existing (get-buffer (ghostel--project-buffer-name root)))
+           (buf (ghostel-project arg)))
+      (when (and (not existing) (buffer-live-p buf))
+        (with-current-buffer buf
+          (my-ghostel-set-title
+           (file-name-nondirectory (directory-file-name root)))))
+      buf))
+
   (defun my-ghostel-project-switch ()
     "Start or visit the project's ghostel and show the Project tab filter.
 A newly created shell gets the project root as its tab title."
     (interactive)
-    (let* ((root (project-root (project-current t)))
-           (existing (get-buffer (ghostel--project-buffer-name root)))
-           (buf (call-interactively #'ghostel-project)))
-      (when (and (not existing) (buffer-live-p buf))
-        (with-current-buffer buf
-          (my-ghostel-set-title
-           (file-name-nondirectory (directory-file-name root))))))
+    (my-ghostel-project current-prefix-arg)
     (when (fboundp 'tab-plus-select-group)
       (tab-plus-select-group "Project")))
 
   (add-to-list 'project-switch-commands '(my-ghostel-project-switch "Ghostel" ?t) t)
+
+  (defun my-ghostel-dwim (&optional arg)
+    "Open or reuse the current project's ghostel, else the global `ghostel'.
+ARG is passed through to either command."
+    (interactive "P")
+    (let* ((root (tab-plus-buffer-project-root (current-buffer)))
+           ;; Reuse any terminal tab-plus assigns to this project, including ones
+           ;; pinned to it or created via plain `ghostel' (whose identity
+           ;; `ghostel-project' would not match).
+           (existing (and root (not arg)
+                          (seq-find (lambda (b)
+                                      (and (buffer-local-value 'ghostel--term b)
+                                           (equal (tab-plus-buffer-project-root b) root)))
+                                    (ghostel--all-buffers)))))
+      (cond (existing (pop-to-buffer existing
+                                     (append display-buffer--same-window-action
+                                             '((category . comint)))))
+            ((project-current nil) (my-ghostel-project arg))
+            (t (ghostel arg)))))
   )
 
 
