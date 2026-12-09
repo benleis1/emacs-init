@@ -69,7 +69,7 @@
   (should-not (menu-config-tests--stock-missing)))
 
 (defconst menu-config-tests--library
-  (expand-file-name "menu-config.el" (file-name-directory (or load-file-name buffer-file-name)))
+  (expand-file-name "../lisp/menu-config.el" (file-name-directory (or load-file-name buffer-file-name)))
   "Path of menu-config.el, resolved when this file is loaded.")
 
 (defun menu-config-tests--run-batch (form)

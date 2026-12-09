@@ -153,15 +153,16 @@
 ;; ├── init.el
 ;; ├── elpaca.lock
 ;; ├── install.sh
-;; └── lisp/
-;;     ├── macos.el
-;;     ├── linux.el
-;;     ├── modeline.el
-;;     ├── menu-config.el
-;;     ├── dape-java.el
-;;     ├── config-diagnostics.el
-;;     ├── speedbar-config.el
-;;     └── local.el              (optional, yours, not in the repo)
+;; ├── lisp/
+;; │   ├── macos.el
+;; │   ├── linux.el
+;; │   ├── modeline.el
+;; │   ├── menu-config.el
+;; │   ├── dape-java.el
+;; │   ├── config-diagnostics.el
+;; │   ├── speedbar-config.el
+;; │   └── local.el              (optional, yours, not in the repo)
+;; └── tests/                    (ERT tests, not installed)
 ;; ```
 ;;
 ;; * `early-init.el` - runs before the GUI and package system start: startup fonts, GC and frame

@@ -30,9 +30,9 @@ jobs:
             --eval '(package-initialize)' \
             -l ert \
             -l init.el \
-            -l lisp/tests.el \
-            -l lisp/dape-java-tests.el \
-            -l lisp/modeline-tests.el \
-            -l lisp/menu-config-tests.el \
-            -l lisp/speedbar-config-tests.el \
+            -l tests/tests.el \
+            -l tests/dape-java-tests.el \
+            -l tests/modeline-tests.el \
+            -l tests/menu-config-tests.el \
+            -l tests/speedbar-config-tests.el \
             -f ert-run-tests-batch-and-exit

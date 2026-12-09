@@ -15,9 +15,9 @@
               (or load-file-name (bound-and-true-p byte-compile-current-file)
                   buffer-file-name default-directory))))
     (unless (fboundp 'my-modeline-dedicated-line)
-      (require 'modeline (expand-file-name "modeline.el" dir)))
+      (require 'modeline (expand-file-name "../lisp/modeline.el" dir)))
     (unless (fboundp 'my-speedbar--file-type)
-      (require 'speedbar-config (expand-file-name "speedbar-config.el" dir)))))
+      (require 'speedbar-config (expand-file-name "../lisp/speedbar-config.el" dir)))))
 
 ;; Loading speedbar runs the `with-eval-after-load' body in speedbar-config.el.  This also makes
 ;; speedbar's variables special before the `let' bindings below.

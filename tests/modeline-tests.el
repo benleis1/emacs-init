@@ -13,7 +13,7 @@
 ;; ert-run-tests-batch-and-exit'), without requiring `nerd-icons' --
 ;; none of the functions exercised below call into it.
 (unless (fboundp 'my-modeline--zoom-frac)
-  (require 'modeline (expand-file-name "modeline.el"
+  (require 'modeline (expand-file-name "../lisp/modeline.el"
                                         (file-name-directory
                                          (or load-file-name buffer-file-name default-directory)))))
 

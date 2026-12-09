@@ -62,7 +62,7 @@ Reorganizes seven parts of the menu bar, motivated by the principles from kickin
 # Requirements
 Requires Emacs 29.1 or later (`duplicate-dwim', `undelete-frame-mode', `project-list-buffers').
 Developed and tested on Emacs 31; the stock menu keys it edits are checked by
-menu-config-tests.el.
+tests/menu-config-tests.el.
 
 consult and ghostel are optional.  Each replacement is applied only if its command is `fboundp'
 when `my-menu-config' runs (so load them first), and otherwise the stock entry is left alone:

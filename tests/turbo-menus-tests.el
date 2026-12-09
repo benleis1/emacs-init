@@ -8,7 +8,7 @@
 
 (eval-and-compile
   (unless (fboundp 'turbo-menus--parse)
-    (require 'turbo-menus (expand-file-name "turbo-menus.el"
+    (require 'turbo-menus (expand-file-name "../lisp/turbo-menus.el"
                                             (file-name-directory
                                              (or load-file-name buffer-file-name default-directory))))))
 

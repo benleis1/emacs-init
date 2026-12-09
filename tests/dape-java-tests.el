@@ -39,7 +39,7 @@
 (require 'tab-line)
 
 (unless (fboundp 'dape-java--junit-handle-line)
-  (load (expand-file-name "dape-java.el"
+  (load (expand-file-name "../lisp/dape-java.el"
                            (file-name-directory
                             (or load-file-name buffer-file-name default-directory)))))
 

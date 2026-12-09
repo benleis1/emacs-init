@@ -78,7 +78,7 @@ for f in early-init.el init.el; do
 done
 
 for f in "$src"/lisp/*.el; do
-  case "$f" in *-tests.el|*/tests.el|*-theme.el) continue ;; esac
+  case "$f" in *-theme.el) continue ;; esac
   ln -sfn "$f" "$dest/lisp/$(basename "$f")"
 done
 

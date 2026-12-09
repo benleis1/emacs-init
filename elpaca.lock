@@ -316,7 +316,7 @@
  (tab-plus :source "elpaca-menu-lock-file" :recipe
 	   (:source "elpaca-menu-lock-file" :package "tab-plus" :id tab-plus :host github :repo
 		    "benleis1/tab-plus" :files (:defaults "*.png") :type git :protocol https
-		    :inherit t :depth treeless :ref "f137bff21f5a4d58976fb4e225e05ad2e5dac094"))
+		    :inherit t :depth treeless :ref "4a5c3094d407036f704a84c28783ff11d4610878"))
  (transient :source "elpaca-menu-lock-file" :recipe
 	    (:package "transient" :fetcher github :repo "magit/transient" :files
 		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
