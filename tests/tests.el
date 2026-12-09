@@ -171,6 +171,8 @@ Deliberately omits generic names like `all' and `any' that would false-positive.
 ;; These run against temp buffers/files and rebind the global state they touch;
 ;; nothing reads or writes ~/org.
 (require 'cl-lib)
+;; init.el defers appt; without it loaded, `let' of its variables binds lexically.
+(require 'appt)
 
 (defmacro my/tests--at-time (hour minute &rest body)
   "Run BODY with the current time of day, per `decode-time', set to HOUR:MINUTE.
