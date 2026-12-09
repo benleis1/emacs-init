@@ -559,7 +559,8 @@ Emacs's own submenu also lists child frames (turbo-menus levels, posframes), whi
 have blank names and may be deleted by the time they are picked."
   (let ((frames (seq-filter (lambda (f)
                               (and (frame-live-p f) (not (frame-parent f))
-                                   (not (frame-initial-p f))))
+                                   (not (and (fboundp 'frame-initial-p)
+                                             (frame-initial-p f)))))
                             (frame-list))))
     (when (cdr frames)
       `(frames menu-item "Frames"
