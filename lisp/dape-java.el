@@ -114,6 +114,7 @@ vscode-java-test 0.31.0 no bundle worth installing still has it")
 (declare-function dape--repl-insert "dape")
 (declare-function dape--repl-insert-error "dape")
 
+;;;###autoload
 (defun dape-java-jdtls-support-p ()
   "Return non-nil if the current buffer's jdtls bundles the java-test
 plugin and the needed functions."
@@ -122,6 +123,7 @@ plugin and the needed functions."
          (seq-contains-p commands dape-java--junit-search-command #'equal))))
 
 ;; Run various diagnostics for debugging if things go wrong.
+;;;###autoload
 (defun dape-java-diagnostics ()
   (interactive)
   (if (eglot-current-server)
@@ -187,6 +189,7 @@ depth-first into a single list."
   (seq-mapcat (lambda (it) (cons it (dape-java--junit-flatten-items (plist-get it :children))))
               items))
 
+;;;###autoload
 (defun dape-java-junit-item-testlevel (item)
   "Return ITEM's TestLevel (5 = CLASS, 6 = METHOD)."
   (plist-get item :testLevel))
@@ -723,6 +726,7 @@ launch classpath."
         (user-error "Jdtls instance does not expose `%s' -- is the vscode-java-test bundle installed?"
                     dape-java--junit-search-command)))))
 
+;;;###autoload
 (defun dape-java-junit-item-line (item)
   "Return ITEM's declaration line (LSP, zero-origin)."
   (plist-get (plist-get (plist-get item :range) :start) :line))
@@ -812,6 +816,7 @@ retry limit/timeout: a project that's slow enough to still be
 importing a minute in is unusual but not wrong, and giving up would
 just leave the gutters permanently empty until the next save.")
 
+;;;###autoload
 (defun dape-java-junit-fetch-items-async (server file-uri callback &optional delay)
   "Asynchronously ask SERVER for FILE-URI's JUnit items, then call
 CALLBACK with the flattened list (see `dape-java--junit-flatten-items').
@@ -871,6 +876,7 @@ that's the first thing to try changing."
   :type 'string
   :group 'dape-java)
 
+;;;###autoload
 (defun dape-java-fetch-test-bundle (&optional version)
   "Download and install the vscode-java-test OSGi bundle jars into
 `dape-java-test-bundles-dir', fetching VERSION (default
@@ -908,6 +914,7 @@ Requires `unzip' on PATH."
       (delete-file vsix-file)
       (delete-directory extract-dir t))))
 
+;;;###autoload
 (defun dape-java-get-test-bundle-vector ()
   "Return back the vector of debug jar names to supply to jdtls that will enable DAP"
   (let ((debug-plugin dape-java-ms-debug-plugin)

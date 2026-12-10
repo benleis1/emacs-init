@@ -140,15 +140,27 @@
   (should-not (turbo-menus--where-is nil))
   (should-not (turbo-menus--where-is (lambda ()))))
 
+;; A buffer-local map keeps these independent of the user's global bindings.
+(defmacro turbo-menus-test--with-bound-command (&rest body)
+  "Run BODY with `turbo-menus-test-cmd' bound to [right] and C-f locally."
+  `(with-temp-buffer
+     (use-local-map (let ((m (make-sparse-keymap)))
+                      (define-key m [right] 'turbo-menus-test-cmd)
+                      (define-key m (kbd "C-f") 'turbo-menus-test-cmd)
+                      m))
+     ,@body))
+
 (ert-deftest turbo-menus-test/where-is-prefers-ascii-binding ()
-  (should (equal (turbo-menus--where-is 'forward-char) "C-f")))
+  (turbo-menus-test--with-bound-command
+   (should (equal (turbo-menus--where-is 'turbo-menus-test-cmd) "C-f"))))
 
 (ert-deftest turbo-menus-test/where-is-uses-and-fills-cache ()
-  (let ((turbo-menus--keys-cache (make-hash-table :test 'eq)))
-    (should (equal (turbo-menus--where-is 'forward-char) "C-f"))
-    (should (equal (gethash 'forward-char turbo-menus--keys-cache) "C-f"))
-    (puthash 'forward-char "cached" turbo-menus--keys-cache)
-    (should (equal (turbo-menus--where-is 'forward-char) "cached"))))
+  (turbo-menus-test--with-bound-command
+   (let ((turbo-menus--keys-cache (make-hash-table :test 'eq)))
+     (should (equal (turbo-menus--where-is 'turbo-menus-test-cmd) "C-f"))
+     (should (equal (gethash 'turbo-menus-test-cmd turbo-menus--keys-cache) "C-f"))
+     (puthash 'turbo-menus-test-cmd "cached" turbo-menus--keys-cache)
+     (should (equal (turbo-menus--where-is 'turbo-menus-test-cmd) "cached")))))
 
 ;;; `turbo-menus--items-of' / `turbo-menus--top-items'
 

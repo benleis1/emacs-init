@@ -788,6 +788,7 @@ The modeline glyphs are blended to match. Change it with `setopt' or
 ;; testing on-demand scroll bar
 ;; Use the normal right click brings up a context menu
 ;; Add a faint window divider
+(declare-function mouse-shift-adjust-mode "mouse")
 (when (display-graphic-p)
   (use-package on-demand-scroll-bar
     :vc (:url "https://github.com/florommel/on-demand-scroll-bar")
@@ -834,6 +835,8 @@ The modeline glyphs are blended to match. Change it with `setopt' or
 ;; page up/down jump.
 ;; Nothing is activated or bound until a graphical frame exists, so this also
 ;; works for daemons and terminal-first sessions.
+(declare-function pixel-scroll-interpolate-down "pixel-scroll")
+(declare-function pixel-scroll-interpolate-up "pixel-scroll")
 (defun my-pixel-scroll-setup (&optional frame)
   "Enable pixel scrolling and its keybindings once a graphical FRAME exists."
   (when (and (display-graphic-p frame)
@@ -2357,6 +2360,7 @@ the next prompt reports its title."
 
 (defvar ghostel--command-running)
 (defvar ghostel--managed-buffer-name)
+(defvar ghostel--buffer-identity)
 
 (defun my-ghostel-tab-name (name buffer)
   "Return the tab text for ghostel BUFFER named NAME.
@@ -4049,6 +4053,7 @@ does not use."
 ;; next to Weight/Slant/etc.
 ;; Uses x-select-font directly (the same dialog menu-set-font uses under the
 ;; hood)
+(declare-function font-face-attributes "font")
 (defun my-select-font ()
   "Read a font from the user without changing any frame's font.
 Uses the native font dialog via `x-select-font' when available,
