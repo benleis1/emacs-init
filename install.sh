@@ -132,10 +132,20 @@ if ! command -v pg_format >/dev/null 2>&1; then
   echo "         Linux: sudo apt install pgformatter   (or your distro's equivalent)" >&2
 fi
 
-# run diagnostics after everything else is done
+# last prep on the config
 if command -v emacs >/dev/null 2>&1; then
   echo
   log="$(mktemp)"
+
+  # byte-compile the lisp directory
+  if ! emacs --batch --eval "(byte-recompile-directory \"$dest/lisp\" 0)" </dev/null 2>"$log"; then
+	echo "WARNING: could not run byte compile the lisp directory:" >&2
+	cat "$log" >&2
+  fi
+
+  cat "$log"
+
+  # run diagnostics after everything else is done
   if ! emacs --batch -l "$dest/lisp/config-diagnostics.el" \
        -f my-config-diagnostics </dev/null 2>"$log"; then
     echo "WARNING: could not run my-config-diagnostics:" >&2
