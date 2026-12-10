@@ -4265,7 +4265,7 @@ editable field."
 (my-profile-mark "Local.el loading")
 ;;; Local.el loading
 (when (file-exists-p (locate-user-emacs-file "lisp/local.el"))
-  (load "local.el"))
+  (load "local"))
 
 (my-profile-mark "GC tuning")
 ;;; GC tuning
