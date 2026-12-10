@@ -124,6 +124,7 @@ This lets me set the `my-modeline-icon-font-family' around the call."
   (let ((nerd-icons-font-family (or my-modeline-icon-font-family nerd-icons-font-family)))
     (apply fn args)))
 
+;;;###autoload
 (defun my-modeline-icon-safe (fn &rest args)
   "Wrap `my-modeline--icon' for FN and ARGS and swallow errors.
 Like `my-modeline--icon', but nil instead of an error when FN isn't a
@@ -543,11 +544,13 @@ A rocket icon standing in for eglot's own bracketed text mode-line
 (defvar ghostel-command-finish-functions)
 (defvar my-ghostel-input-needed)
 
+;;;###autoload
 (defun my-modeline-keyboard-icon ()
   "Keyboard glyph for terminals waiting on input; plain ⌨ without nerd-icons."
   (or (my-modeline-icon-safe #'nerd-icons-mdicon "nf-md-keyboard_outline" :height 1.2)
       "⌨"))
 
+;;;###autoload
 (defun my-modeline-busy-icon ()
   "Spinner glyph for busy terminals; plain ⟳ without nerd-icons."
   (or (my-modeline-icon-safe #'nerd-icons-faicon "nf-fa-spinner")
@@ -1045,6 +1048,7 @@ standard close the window line, or nil for nothing extra.")
         (setq pos next))))
   string)
 
+;;;###autoload
 (defun my-modeline-dedicated-line (label &optional help)
   "Return a dedicated-window mode-line string: the pin icon, then LABEL.
 HELP is the `help-echo' text; it defaults to the current buffer's
@@ -1135,6 +1139,7 @@ Assign this to `mode-line-format' (see `my-modeline-mode') or
 (defvar my-modeline--default-format (default-value 'mode-line-format)
   "The stock `mode-line-format' saved before `my-modeline-mode' overrides it.")
 
+;;;###autoload
 (define-minor-mode my-modeline-mode
   "Install `my-modeline-format' as the mode-line, in place of the default."
   :group 'my-modeline

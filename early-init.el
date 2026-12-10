@@ -160,4 +160,10 @@
 ;; Guardrail for load to always use newer .el files over .elc ones.
 (setq load-prefer-newer t)
 
+;; Emacs 31 `user-lisp-directory': byte-compiles, scrapes autoloads and adds lisp/ to `load-path'
+;; at startup. Must be set here, before init.el is loaded.
+;; Left off: costs ~30 ms of startup (see docs/startup-timings.md), so I am
+;; sticking to manual compiles.
+;; (setq user-lisp-directory (expand-file-name "lisp" user-emacs-directory))
+
 ;;; early-init.el ends here
