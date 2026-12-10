@@ -701,12 +701,12 @@
 
 ;; Currently folio is my main theme.
 (use-package folio-theme
-  :ensure (:host github :repo "kn66/folio-theme.el")
+  :vc (:url "https://github.com/kn66/folio-theme.el")
   :config
   (load-theme 'folio t))
 
 (use-package nano-like-modus-theme
-  :ensure (:host github :repo "benleis1/nano-like-modus-theme"))
+  :vc (:url "https://github.com/benleis1/nano-like-modus-theme"))
 
 (defvar my-alpha-frame-params nil
   "Frame parameters enabling transparency/blur; set by macos.el / linux.el.")
@@ -790,7 +790,7 @@ The modeline glyphs are blended to match. Change it with `setopt' or
 ;; Add a faint window divider
 (when (display-graphic-p)
   (use-package on-demand-scroll-bar
-    :ensure (:host github :repo "florommel/on-demand-scroll-bar")
+    :vc (:url "https://github.com/florommel/on-demand-scroll-bar")
     :config
     ;; Folded ilist entries are invisible overlays, so window-end falls short of point-max
     ;; and the package wrongly shows the bar when the window is fitted to the content.
@@ -2048,14 +2048,14 @@ dismissing the mode-line notice."
 ;; I'm using org-pretty-table rather than org-modern's support for now
 ;; because it works better
 (use-package org-pretty-table
-  :ensure (:host github :repo "Fuco1/org-pretty-table")
+  :vc (:url "https://github.com/Fuco1/org-pretty-table")
   :config
   :hook (org-mode . org-pretty-table-mode)
   )
 
 ;; SVG calendar view
 (use-package org-timegrid
-  :ensure (:host github :repo "Gleek/org-timegrid")
+  :vc (:url "https://github.com/Gleek/org-timegrid")
   :commands (org-timegrid-week)
   ;; Add the daily strip at the top of agendas. Deferred to `org-agenda'
   ;; loading (not `:init', which would run at startup) so that enabling the
@@ -2531,7 +2531,7 @@ See `my-ghostel-desktop-persistent-info' for the format."
   menu)
 
 (use-package treesit-fold
-  :ensure (:host github :repo "emacs-tree-sitter/treesit-fold")
+  :vc (:url "https://github.com/emacs-tree-sitter/treesit-fold")
   ;; Only java-mode/java-ts-mode buffers actually call into this (see
   ;; `setup-common-java'), so there's no need to load it eagerly at
   ;; startup -- its own autoloads cover `treesit-fold-mode' et al, and
@@ -2968,7 +2968,7 @@ If there is no diff hl marker add a dape log breakpoint."
 ;;  `dape-toolbar-mode''s own dedicated window -- the repl is already open for
 ;;  the whole debug session, so there's no extra window to lay out.
 (use-package dape-toolbar
-  :ensure (:host github :repo "zsxh/dape-toolbar")
+  :vc (:url "https://github.com/zsxh/dape-toolbar")
   :after dape
   :config
   (defun my-dape-toolbar-header-line-string ()
@@ -3668,7 +3668,7 @@ does not use."
 (use-package ilist-plus
   ;; For local test/dev when turned on.
   ;;:load-path "~/dev/ilist-plus/"
-  :ensure (:host github :repo "benleis1/ilist-plus")
+  :vc (:url "https://github.com/benleis1/ilist-plus")
   ;; Idle load instead of at startup; saves ~16 ms.
   :defer 1
   :init
@@ -4128,7 +4128,7 @@ editable field."
 (my-profile-mark "Wikimode")
 ;;; Wikimode
 (use-package wikimode
-  :ensure (:host github :repo "benleis1/wikimode")
+  :vc (:url "https://github.com/benleis1/wikimode")
   ;; Deferred but wikimode-project-tags is used independently so it's listed
   ;; explicitly here to get an autoload stub too.
   :commands (wikimode-toggle wikimode-project-tags)
