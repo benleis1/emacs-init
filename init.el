@@ -1166,7 +1166,6 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 (global-set-key (kbd "s-]") 'tab-plus-next-view)
 (global-set-key (kbd "s-[") 'tab-plus-prev-view)
 (global-set-key (kbd "C-c g") 'tab-plus-select-group)
-(global-set-key (kbd "C-c t") 'my-ghostel-dwim)
 
 ;; I hit cmd-x too often expecting M-x which is dangerous so just bind it to that
 (global-set-key (kbd "s-x") 'execute-extended-command)
@@ -2130,6 +2129,9 @@ dismissing the mode-line notice."
 (use-package ghostel
   :ensure t
   :defer t
+  ;; my-ghostel-dwim is defined in :config below, so :bind makes it an autoload
+  ;; that loads ghostel on first use instead of a void/non-command symbol.
+  :bind (("C-c t" . my-ghostel-dwim))
   :config
   ;; OSC 9 / OSC 777 notifications (e.g. Claude Code waiting on you) flag the
   ;; buffer as needing input until the next keystroke or command.

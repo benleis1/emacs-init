@@ -53,8 +53,9 @@
 		 "b04e927abac6fcbef480c8a39881d69baa1bec98"))
  (dape-toolbar :source "elpaca-menu-lock-file" :recipe
 	       (:source "elpaca-menu-lock-file" :package "dape-toolbar" :id dape-toolbar :host
-			github :repo "zsxh/dape-toolbar" :type git :protocol https :inherit t :depth
-			treeless :ref "a47a8ac0943559445c14160efa0b684b887f2fc0"))
+			github :repo "https://github.com/zsxh/dape-toolbar" :type git :protocol
+			https :inherit t :depth treeless :ref
+			"a47a8ac0943559445c14160efa0b684b887f2fc0"))
  (dash :source "elpaca-menu-lock-file" :recipe
        (:package "dash" :fetcher github :repo "magnars/dash.el" :files ("dash.el" "dash.texi")
 		 :source "elpaca-menu-lock-file" :id dash :type git :protocol https :inherit t
@@ -76,8 +77,8 @@
 		      :inherit t :depth treeless :ref "e1f617607a5f0692b398365dcd8412ba1e98ccb3"))
  (elpaca :source
    "elpaca-menu-lock-file" :recipe
-   (:source nil :package "elpaca" :id elpaca :repo "https://github.com/progfolio/elpaca.git" :ref
-	    "6530ffa73b18ccee858e7c471415ab7e0c0d8ce1" :depth 1 :inherit ignore :files
+   (:source "Init file" :package "elpaca" :id elpaca :repo "https://github.com/progfolio/elpaca.git"
+	    :ref "c16559abef25f0210b36dc1c789d2632d1b39d7f" :depth 1 :inherit ignore :files
 	    (:defaults "elpaca-test.el" (:exclude "extensions")) :build (:not elpaca-activate) :type
 	    git :protocol https))
  (elpaca-use-package :source "elpaca-menu-lock-file" :recipe
@@ -88,7 +89,7 @@
 			       (:not elpaca-source elpaca-build-docs) :source
 			       "elpaca-menu-lock-file" :id elpaca-use-package :type git :protocol
 			       https :inherit t :depth treeless :ref
-			       "6530ffa73b18ccee858e7c471415ab7e0c0d8ce1"))
+			       "c16559abef25f0210b36dc1c789d2632d1b39d7f"))
  (excorporate :source "elpaca-menu-lock-file" :recipe
 	      (:package "excorporate" :repo
 			("https://github.com/emacsmirror/gnu_elpa" . "excorporate") :tar "1.1.3"
@@ -96,7 +97,8 @@
 			:source "elpaca-menu-lock-file" :id excorporate :type git :protocol https
 			:inherit t :depth treeless :ref "d0dc6a28a0b39b67b01c63163217f8ebd055df4d"))
  (folio-theme :source "elpaca-menu-lock-file" :recipe
-	      (:package "folio-theme" :fetcher github :repo "kn66/folio-theme.el" :files
+	      (:package "folio-theme" :fetcher github :repo "https://github.com/kn66/folio-theme.el"
+			:files
 			("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
 			 "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info"
 			 "docs/*.texi" "docs/*.texinfo"
@@ -126,8 +128,8 @@
 		    :depth treeless :ref "037378b44ceedf1c8bf15e365fc62c7f5c92363d"))
  (ilist-plus :source "elpaca-menu-lock-file" :recipe
 	     (:source "elpaca-menu-lock-file" :package "ilist-plus" :id ilist-plus :host github
-		      :repo "benleis1/ilist-plus" :type git :protocol https :inherit t :depth
-		      treeless :ref "76c16f1f8e7a76deb7dd53503051363bf56041e3"))
+		      :repo "https://github.com/benleis1/ilist-plus" :type git :protocol https
+		      :inherit t :depth treeless :ref "76c16f1f8e7a76deb7dd53503051363bf56041e3"))
  (llama :source "elpaca-menu-lock-file" :recipe
 	(:package "llama" :fetcher github :repo "tarsius/llama" :files ("llama.el" ".dir-locals.el")
 		  :source "elpaca-menu-lock-file" :id llama :type git :protocol https :inherit t
@@ -197,8 +199,9 @@
  (nano-like-modus-theme :source "elpaca-menu-lock-file" :recipe
 			(:source "elpaca-menu-lock-file" :package "nano-like-modus-theme" :id
 				 nano-like-modus-theme :host github :repo
-				 "benleis1/nano-like-modus-theme" :type git :protocol https :inherit
-				 t :depth treeless :ref "03d09e42e14d5a2c659a10077aa2b1f40cc5b230"))
+				 "https://github.com/benleis1/nano-like-modus-theme" :type git
+				 :protocol https :inherit t :depth treeless :ref
+				 "03d09e42e14d5a2c659a10077aa2b1f40cc5b230"))
  (nerd-icons :source "elpaca-menu-lock-file" :recipe
 	     (:package "nerd-icons" :repo "rainstormstudio/nerd-icons.el" :fetcher github :files
 		       (:defaults "data") :source "elpaca-menu-lock-file" :id nerd-icons :host
@@ -229,8 +232,9 @@
  (on-demand-scroll-bar :source "elpaca-menu-lock-file" :recipe
 		       (:source "elpaca-menu-lock-file" :package "on-demand-scroll-bar" :id
 				on-demand-scroll-bar :host github :repo
-				"florommel/on-demand-scroll-bar" :type git :protocol https :inherit
-				t :depth treeless :ref "46df83135997b8957ea2a09d28d82ca6faccf984"))
+				"https://github.com/florommel/on-demand-scroll-bar" :type git
+				:protocol https :inherit t :depth treeless :ref
+				"46df83135997b8957ea2a09d28d82ca6faccf984"))
  (orderless :source "elpaca-menu-lock-file" :recipe
 	    (:package "orderless" :repo "oantolin/orderless" :fetcher github :files
 		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
@@ -263,13 +267,14 @@
 		       "8775389d085a4ebdf77856b8f86ab4d9679fc55e"))
  (org-pretty-table :source "elpaca-menu-lock-file" :recipe
 		   (:source "elpaca-menu-lock-file" :package "org-pretty-table" :id org-pretty-table
-			    :host github :repo "Fuco1/org-pretty-table" :type git :protocol https
-			    :inherit t :depth treeless :ref
+			    :host github :repo "https://github.com/Fuco1/org-pretty-table" :type git
+			    :protocol https :inherit t :depth treeless :ref
 			    "38e4354bbf7a8d08294babd067fac697038119b1"))
  (org-timegrid :source "elpaca-menu-lock-file" :recipe
 	       (:source "elpaca-menu-lock-file" :package "org-timegrid" :id org-timegrid :host
-			github :repo "Gleek/org-timegrid" :type git :protocol https :inherit t
-			:depth treeless :ref "c87123236578671022b72a09a964c3da33dd48f8"))
+			github :repo "https://github.com/Gleek/org-timegrid" :type git :protocol
+			https :inherit t :depth treeless :ref
+			"c87123236578671022b72a09a964c3da33dd48f8"))
  (pulsar :source "elpaca-menu-lock-file" :recipe
 	 (:package "pulsar" :repo ("https://github.com/protesilaos/pulsar" . "pulsar") :tar "1.4.1"
 		   :host gnu :files ("*" (:exclude ".git" "COPYING" "doclicense.texi")) :source
@@ -316,7 +321,7 @@
  (tab-plus :source "elpaca-menu-lock-file" :recipe
 	   (:source "elpaca-menu-lock-file" :package "tab-plus" :id tab-plus :host github :repo
 		    "benleis1/tab-plus" :files (:defaults "*.png") :type git :protocol https
-		    :inherit t :depth treeless :ref "4a5c3094d407036f704a84c28783ff11d4610878"))
+		    :inherit t :depth treeless :ref "438a8c3835025c2b71c01dc1a05767e3a3505fd4"))
  (transient :source "elpaca-menu-lock-file" :recipe
 	    (:package "transient" :fetcher github :repo "magit/transient" :files
 		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
@@ -328,10 +333,10 @@
 		      https :inherit t :depth treeless :ref
 		      "0ec75dcce235f5ab3d39a02b878e6aaa78159b22"))
  (treesit-fold :source "elpaca-menu-lock-file" :recipe
-	       (:package "treesit-fold" :repo "emacs-tree-sitter/treesit-fold" :tar "0.2.1" :host
-			 github :files ("*" (:exclude ".git")) :source "elpaca-menu-lock-file" :id
-			 treesit-fold :type git :protocol https :inherit t :depth treeless :ref
-			 "cc1003b730a3167b972cc8400dffe19be7988fc7"))
+	       (:package "treesit-fold" :repo "https://github.com/emacs-tree-sitter/treesit-fold"
+			 :tar "0.2.1" :host github :files ("*" (:exclude ".git")) :source
+			 "elpaca-menu-lock-file" :id treesit-fold :type git :protocol https :inherit
+			 t :depth treeless :ref "cc1003b730a3167b972cc8400dffe19be7988fc7"))
  (url-http-ntlm :source "elpaca-menu-lock-file" :recipe
 		(:package "url-http-ntlm" :repo
 			  ("https://github.com/emacsmirror/gnu_elpa" . "url-http-ntlm") :tar "2.0.6"
@@ -353,8 +358,8 @@
 		    "be96000c2b0b3501723291b3721ceba12f784dcd"))
  (wikimode :source "elpaca-menu-lock-file" :recipe
 	   (:source "elpaca-menu-lock-file" :package "wikimode" :id wikimode :host github :repo
-		    "benleis1/wikimode" :type git :protocol https :inherit t :depth treeless :ref
-		    "b2e346e1de547d8a65715b1727234b305b81bce6"))
+		    "https://github.com/benleis1/wikimode" :type git :protocol https :inherit t
+		    :depth treeless :ref "b2e346e1de547d8a65715b1727234b305b81bce6"))
  (with-editor :source "elpaca-menu-lock-file" :recipe
 	      (:package "with-editor" :fetcher github :repo "magit/with-editor" :files
 			("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
