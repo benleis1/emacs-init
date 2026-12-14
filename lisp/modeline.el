@@ -189,8 +189,11 @@ it can't go stale."
         (set-face-attribute 'my-modeline-file-icon-divider-face nil
                             :foreground (my-modeline--alpha-match bg))))))
 
-(defvar my-modeline-wellknown-buffers '((lisp-interaction-mode . "ELISP") (dired-mode . "DIRED"))
-  "A map for translating well known buffers to a special name.")
+(defcustom my-modeline-wellknown-buffers '((lisp-interaction-mode . "ELISP") (dired-mode . "DIRED") (sh-mode . "sh"))
+  "A map for translating well known buffers to a special name."
+  :type '(list string string)
+  :group 'my-modeline
+  )
 
 (defun my-modeline--file-type-label ()
   "A short, upcased label for the current buffer's file type.
@@ -231,10 +234,10 @@ This carries the same help text and keymap as the major mode name in
       (let* ((prefix (concat " " (or (my-modeline--file-type-icon) "") " "))
              (label (my-modeline--file-type-label))
              (chip (propertize (concat prefix label " ")
-                               'face 'my-modeline-file-icon-face
-                               'help-echo (format "%s\nmouse-1: Display major mode menu\nmouse-2: Show help for major mode\nmouse-3: Toggle minor modes"
+			       'face 'my-modeline-file-icon-face
+			       'help-echo (format "%s\nmouse-1: Display major mode menu\nmouse-2: Show help for major mode\nmouse-3: Toggle minor modes"
                                                   (format-mode-line mode-name))
-                               'local-map (my-modeline--dualize-keymap mode-line-major-mode-keymap))))
+			       'local-map (my-modeline--dualize-keymap mode-line-major-mode-keymap))))
         (add-face-text-property (length prefix) (+ (length prefix) (length label))
                                 '(:weight bold) nil chip)
         (concat chip (or (my-modeline--file-type-divider) ""))))))
@@ -391,9 +394,9 @@ Rebuilt fresh on every call so the help text is accurate"
                 '(format "%s\nmouse-1: Previous buffer\nmouse-3: Next buffer"
                          (cond (buffer-file-name
                                 (abbreviate-file-name buffer-file-name))
-                               ((derived-mode-p 'ghostel-mode)
+			       ((derived-mode-p 'ghostel-mode)
                                 (abbreviate-file-name default-directory))
-                               (t (buffer-name))))
+			       (t (buffer-name))))
                 'mouse-face 'mode-line-highlight
                 'local-map mode-line-buffer-identification-keymap)))
 
@@ -479,10 +482,10 @@ leading/trailing spaces, rather than relying on a single outer wrapper."
        (my-modeline-show-percent
         ((:propertize " " face ,face)
          (:propertize (:eval (my-modeline--scroll-percent))
-                      face ,face
-                      local-map ,mode-line-column-line-number-mode-map
-                      mouse-face mode-line-highlight
-                      help-echo "Window Scroll Percentage\nmouse-1: Display Line and Column Mode Menu")))
+		      face ,face
+		      local-map ,mode-line-column-line-number-mode-map
+		      mouse-face mode-line-highlight
+		      help-echo "Window Scroll Percentage\nmouse-1: Display Line and Column Mode Menu")))
        (size-indication-mode
         (:propertize " of %I"
                      face ,face
@@ -524,18 +527,18 @@ A rocket icon standing in for eglot's own bracketed text mode-line
            (pending (and server (jsonrpc-continuation-count server)))
            (last-error (and server (jsonrpc-last-error server)))
            (face (cond (last-error 'my-modeline-lsp-error)
-                       ((and pending (> pending 0)) 'my-modeline-lsp-warning)
-                       (nick 'my-modeline-lsp-success)
-                       (t 'my-modeline-lsp-warning)))
+		       ((and pending (> pending 0)) 'my-modeline-lsp-warning)
+		       (nick 'my-modeline-lsp-success)
+		       (t 'my-modeline-lsp-warning)))
            (icon (my-modeline-icon-safe #'nerd-icons-octicon "nf-oct-rocket" :face face)))
       (when icon
         (propertize icon
                     'help-echo (format "Eglot connected [%s]\nmouse-1: Display minor mode menu\nmouse-3: LSP server control menu"
-                                       (or nick ""))
+				       (or nick ""))
                     'mouse-face 'mode-line-highlight
                     'local-map (my-modeline-mouse-map
                                 (list (cons 'mouse-1 eglot-menu)
-                                      (cons 'mouse-3 eglot-server-menu))))))))
+				      (cons 'mouse-3 eglot-server-menu))))))))
 
 ;;; Busy ghostel terminals
 
@@ -586,7 +589,7 @@ Driven by the CPU sampler so no extra timer is needed."
   (seq-filter (lambda (buf)
                 (and (eq (buffer-local-value 'major-mode buf) 'ghostel-mode)
                      (buffer-local-value var buf)))
-              (buffer-list)))
+	      (buffer-list)))
 
 (defun my-modeline--view-owning-buffer (buffer)
   "Return the tab-plus view containing BUFFER, preferring the current view."
@@ -608,15 +611,15 @@ belongs to first."
       (let ((window (posn-window (event-start event)))
             (buffer (if (cdr waiting)
                         (get-buffer (completing-read "Terminal: " (mapcar #'buffer-name waiting) nil t))
-                      (car waiting))))
+		      (car waiting))))
         (when (window-live-p window) (select-window window))
         (let* ((view (and (fboundp 'tab-plus-get-current-view)
                           (my-modeline--view-owning-buffer buffer)))
-               (switched (and view (not (eq view (tab-plus-get-current-view))))))
+	       (switched (and view (not (eq view (tab-plus-get-current-view))))))
           (when switched
             (tab-plus-switch-view-by-name (tab-plus-view-name view)))
           (if-let* ((win (and switched (get-buffer-window buffer))))
-              (select-window win)
+	      (select-window win)
             (switch-to-buffer buffer)))))))
 
 (defvar my-modeline-ghostel-waiting-map
@@ -634,15 +637,15 @@ Only shown in the selected window."
       (propertize (if waiting (my-modeline-keyboard-icon) (my-modeline--busy-frame-icon))
                   'local-map my-modeline-ghostel-waiting-map
                   'help-echo (mapconcat
-                              #'identity
-                              (delq nil
+			      #'identity
+			      (delq nil
                                     (list (and waiting
-                                               (concat "Terminals waiting for input (mouse-1: switch):\n"
-                                                       (mapconcat #'buffer-name waiting "\n")))
+					       (concat "Terminals waiting for input (mouse-1: switch):\n"
+						       (mapconcat #'buffer-name waiting "\n")))
                                           (and busy
-                                               (concat "Busy terminals" (unless waiting " (mouse-1: switch)") ":\n"
-                                                       (mapconcat #'buffer-name busy "\n")))))
-                              "\n\n")
+					       (concat "Busy terminals" (unless waiting " (mouse-1: switch)") ":\n"
+						       (mapconcat #'buffer-name busy "\n")))))
+			      "\n\n")
                   'mouse-face 'mode-line-highlight))))
 
 ;; Redisplay doesn't happen when a terminal finishes in a hidden buffer, and the
@@ -651,8 +654,8 @@ Only shown in the selected window."
 (defun my-modeline--refresh-tabs-and-modeline (&rest _)
   "A one time refresh for ghostel when it transitions state."
   (run-at-time 0 nil (lambda ()
-                       (force-mode-line-update t)
-                       (tab-line-force-update t))))
+		       (force-mode-line-update t)
+		       (tab-line-force-update t))))
 
 (with-eval-after-load 'ghostel
   (add-hook 'ghostel-command-start-functions #'my-modeline--refresh-tabs-and-modeline)
@@ -683,7 +686,7 @@ Only shown in ERC channel buffers."
                   'mouse-face 'mode-line-highlight
                   'help-echo (if live
                                  "ERC channel is live: connected and joined"
-                               "ERC channel is not live: disconnected, parted or kicked")))))
+			       "ERC channel is not live: disconnected, parted or kicked")))))
 
 (defun my-modeline-segment-modes ()
   "Definition for the Emacs mode segment.
@@ -880,7 +883,7 @@ boot, so it is skipped."
         (setq buf (substring buf (match-end 0)))
         (when (string-match "\\`\\s-*\\([0-9]+\\)\\s-+\\([0-9]+\\)\\s-+\\([0-9]+\\)\\s-" line)
           (if (process-get proc 'seen-first)
-              (my-modeline--cpu-set (- 100 (string-to-number (match-string 3 line))))
+	      (my-modeline--cpu-set (- 100 (string-to-number (match-string 3 line))))
             (process-put proc 'seen-first t)))))
     (process-put proc 'partial buf)))
 
@@ -897,7 +900,7 @@ boot, so it is skipped."
         (when (and prev (> total (cdr prev)))
           (my-modeline--cpu-set
            (round (* 100.0 (/ (float (- busy (car prev)))
-                              (- total (cdr prev)))))))))))
+			      (- total (cdr prev)))))))))))
 
 (defun my-modeline--start-cpu-sampling-timer ()
   "Setup the sample thread that takes cpu usage measurements."
@@ -946,10 +949,10 @@ Only shown in the selected window."
                      (max 0 (/ (* my-modeline--cpu-percent (length blocks)) 100)))))
       (propertize (string (aref blocks idx))
                   'face (list (append
-                               (list :foreground (my-modeline--cpu-color my-modeline--cpu-percent))
-                               (when-let* ((bg (my-modeline--cpu-background)))
+			       (list :foreground (my-modeline--cpu-color my-modeline--cpu-percent))
+			       (when-let* ((bg (my-modeline--cpu-background)))
                                  (list :background bg)))
-                              'mode-line-emphasis)
+			      'mode-line-emphasis)
                   'help-echo (format "System CPU use (user + system): %d%%"
                                      my-modeline--cpu-percent)))))
 
@@ -1112,7 +1115,7 @@ theme switch can't leave it stale."
                   '(mode-line mode-line-inactive)))
     (set-face-attribute face nil :box
                         (list :line-width my-modeline-box-line-width
-                              :color (face-attribute face :background nil t))))
+			      :color (face-attribute face :background nil t))))
   (dolist (attr '(:foreground :background :weight :underline :inverse-video))
     (set-face-attribute 'my-modeline-dedicated-highlight nil attr
                         (face-attribute 'mode-line-highlight attr nil t))))
@@ -1125,10 +1128,10 @@ theme switch can't leave it stale."
     (let* ((left (my-modeline--eval-segments my-modeline-left-segments))
            (right (my-modeline--eval-segments my-modeline-right-segments " ")))
       (concat left
-              (my-modeline--right-align
-               (concat right my-modeline-right-margin))
-              right
-              my-modeline-right-margin))))
+	      (my-modeline--right-align
+	       (concat right my-modeline-right-margin))
+	      right
+	      my-modeline-right-margin))))
 
 (defvar my-modeline-format
   '("%e" (:eval (my-modeline--render)))
@@ -1173,11 +1176,11 @@ the selected window."
 				       :face 'mode-line-emphasis))
           (name (tab-plus-view-name (tab-plus-get-current-view))))
       (let ((text (propertize (concat (or icon "")
-                                      (and (not tab-plus-mode-line-view-collapsed) (concat " " name)))
-                              'help-echo (format "Tab view: %s\nmouse-1: next view\nmouse-3: toggle collapsed view"
+				      (and (not tab-plus-mode-line-view-collapsed) (concat " " name)))
+			      'help-echo (format "Tab view: %s\nmouse-1: next view\nmouse-3: toggle collapsed view"
                                                  name)
-                              'mouse-face 'mode-line-highlight
-                              'local-map tab-plus-mode-line-view-map)))
+			      'mouse-face 'mode-line-highlight
+			      'local-map tab-plus-mode-line-view-map)))
         (add-face-text-property 0 (length text) (my-modeline--position-face) t text)
         text))))
 
@@ -1216,8 +1219,8 @@ modus-themes isn't loaded."
   (when (fboundp 'modus-themes-get-color-value)
     (let ((fg (modus-themes-get-color-value 'bg-main t)))
       (dolist (spec '((my-flymake-pill-error . err)
-                      (my-flymake-pill-warning . warning)
-                      (my-flymake-pill-info . info)))
+		      (my-flymake-pill-warning . warning)
+		      (my-flymake-pill-info . info)))
         (let ((bg (modus-themes-get-color-value (cdr spec) t)))
           (when (and (stringp bg) (stringp fg))
             (set-face-attribute (car spec) nil :background bg :foreground fg)))))))
@@ -1278,9 +1281,9 @@ Drawn as a rounded SVG when possible, keeping COUNTER's text properties
 The emoji carries CHUNK's mouse properties (keymap, help-echo, ...), so
   clicking and scrolling work over it too."
   (let ((icon (copy-sequence (pcase type
-                               (:error "⛔")
-                               (:warning "⚠️")
-                               (_ "💡")))))
+			       (:error "⛔")
+			       (:warning "⚠️")
+			       (_ "💡")))))
     (add-face-text-property 0 (length icon) '(:height 0.80) nil icon)
     (dolist (prop '(keymap mouse-face help-echo flymake--diagnostic-type))
       (put-text-property 0 (length icon) prop (get-text-property 0 prop chunk) icon))
@@ -1297,14 +1300,14 @@ Runs tagged with a `flymake--diagnostic-type' property get a pill face
     (while (< pos len)
       (let* ((type (get-text-property pos 'flymake--diagnostic-type counters))
              (end (or (next-single-property-change
-                       pos 'flymake--diagnostic-type counters)
-                      len))
+		       pos 'flymake--diagnostic-type counters)
+		      len))
              (chunk (substring counters pos end))
              (face (when my-modeline-flymake-pills
                      (pcase type
-                       (:error 'my-flymake-pill-error)
-                       (:warning 'my-flymake-pill-warning)
-                       (:note 'my-flymake-pill-info)))))
+		       (:error 'my-flymake-pill-error)
+		       (:warning 'my-flymake-pill-warning)
+		       (:note 'my-flymake-pill-info)))))
         (cond
          (face
           (setq pilled t)
@@ -1342,7 +1345,7 @@ When `my-modeline-flymake-pills' is non-nil, each count is drawn as a
   after the counters1 and the tooltip also says \"flymake is running\"."
   (when (bound-and-true-p flymake-mode)
     (let* ((counters (my-flymake--pillify
-                      (format-mode-line flymake-mode-line-counters)))
+		      (format-mode-line flymake-mode-line-counters)))
            (checking (seq-difference (flymake-running-backends)
                                      (flymake-reporting-backends)))
            (busy (propertize "⟳" 'face 'compilation-mode-line-run)))
@@ -1357,7 +1360,7 @@ When `my-modeline-flymake-pills' is non-nil, each count is drawn as a
                    'local-map my-flymake-modeline-map
                    'mouse-face 'mode-line-highlight
                    'help-echo (concat (if checking "flymake is running\n" "")
-                                      "mouse-1: toggle flymake diagnostics"))))))
+				      "mouse-1: toggle flymake diagnostics"))))))
 
 ;;; Zoom slider
 
@@ -1469,7 +1472,7 @@ stale."
   "Calculate the fraction (0.0-1.0) along the zoom slider's track for AMOUNT.
 a `text-scale-mode-amount' value, clamped to `my-modeline-zoom-min'/`-max'."
   (/ (float (- (max my-modeline-zoom-min (min my-modeline-zoom-max amount))
-               my-modeline-zoom-min))
+	       my-modeline-zoom-min))
      (float (- my-modeline-zoom-max my-modeline-zoom-min))))
 
 (defun my-modeline--zoom-amount-at-x (x)
@@ -1484,7 +1487,7 @@ For mouse position POSN landing on one of zoom bar's three segments, or
 nil if POSN isn't over one of them."
   (let* ((str-pos (posn-string posn))
          (origin (and str-pos
-                      (get-text-property (cdr str-pos) 'my-modeline-zoom-origin (car str-pos))))
+		      (get-text-property (cdr str-pos) 'my-modeline-zoom-origin (car str-pos))))
          (local-x (car (posn-object-x-y posn))))
     (and origin local-x (+ origin local-x))))
 
@@ -1510,7 +1513,7 @@ non-movement event (the button release) ends the drag."
           (setq track-mouse 'dragging)
           (while (and (setq event (read-event)) (mouse-movement-p event))
             (let ((end (event-end event)))
-              (when (memq (posn-area end) '(mode-line header-line))
+	      (when (memq (posn-area end) '(mode-line header-line))
                 (setq xnew (+ x (- (car (posn-x-y end)) xstart-abs)))
                 (with-selected-window win (text-scale-set (my-modeline--zoom-amount-at-x xnew)))
                 (force-mode-line-update)))))))))
@@ -1544,13 +1547,13 @@ thumb, after-thumb),"
          (before (round (* my-modeline-zoom-track-width frac)))
          (after (- my-modeline-zoom-track-width before))
          (bar (concat
-               (propertize " " 'face 'my-modeline-zoom-track-face
+	       (propertize " " 'face 'my-modeline-zoom-track-face
                            'display `(space :width (,before))
                            'my-modeline-zoom-origin 0)
-               (propertize " " 'face 'my-modeline-zoom-thumb-face
+	       (propertize " " 'face 'my-modeline-zoom-thumb-face
                            'display `(space :width (,my-modeline-zoom-thumb-width))
                            'my-modeline-zoom-origin before)
-               (propertize " " 'face 'my-modeline-zoom-track-face
+	       (propertize " " 'face 'my-modeline-zoom-track-face
                            'display `(space :width (,after))
                            'my-modeline-zoom-origin (+ before my-modeline-zoom-thumb-width)))))
     (propertize bar 'local-map my-modeline-zoom-map)))
@@ -1572,9 +1575,9 @@ until `mouse-1' switches to it."
     (let ((amount (string-pad (if (bound-and-true-p text-scale-mode)
                                   (number-to-string text-scale-mode-amount)
                                 "")
-                              my-modeline-zoom-amount-width ?\s t))
+			      my-modeline-zoom-amount-width ?\s t))
           (control (if my-modeline-zoom-slider-active
-                       (my-modeline--zoom-bar)
+		       (my-modeline--zoom-bar)
                      (propertize (my-modeline--zoom-icon)
                                  'help-echo "mouse-1: show zoom slider"
                                  'mouse-face 'mode-line-highlight
@@ -1590,7 +1593,7 @@ until `mouse-1' switches to it."
   (setq-default header-line-format mode-line-format)
   (setq-default mode-line-format nil)
   (set-face-attribute 'header-line nil :box
-                      (list :line-width 8
+		      (list :line-width 8
                             :color "gray90")))
 
 ;;; modeline.el ends here

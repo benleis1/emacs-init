@@ -3644,6 +3644,25 @@ does not use."
 	    (setq-local imenu-depth 2)
             (setq-local imenu-create-index-function 'ilist-plus-elisp-index)))
 
+;;;; sh-mode
+
+;; sh-mode only completes if/while/until/for/then as keywords. So merge in some longer ones.
+(defvar my-sh-extra-keywords
+  '("function" "elif" "else" "case" "esac" "select" "done" "time" "coproc"))
+
+(defun my-sh-keyword-capf ()
+  "Complete sh builtins/commands plus `my-sh-extra-keywords'."
+  (when-let* ((base (sh-completion-at-point-function)))
+    (pcase-let ((`(,beg ,end ,table . ,props) base))
+      `(,beg ,end ,(completion-table-merge table my-sh-extra-keywords) ,@props))))
+
+(add-hook 'sh-mode-hook
+          (lambda ()
+            (setq-local completion-at-point-functions
+                        (cons #'my-sh-keyword-capf
+                              (remq #'sh-completion-at-point-function
+                                    completion-at-point-functions)))))
+
 
 (my-profile-mark "SQL")
 ;;; SQL

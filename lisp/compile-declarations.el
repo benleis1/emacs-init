@@ -148,6 +148,7 @@
 (declare-function exco-org-show-day "excorporate-org")
 (declare-function nerd-icons-mdicon "nerd-icons")
 (declare-function nerd-icons-octicon "nerd-icons")
+(declare-function sh-completion-at-point-function "sh-mode")
 
 ;; Files under lisp/
 (declare-function my-modeline-mode "modeline")
