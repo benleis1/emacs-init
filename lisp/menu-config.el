@@ -290,7 +290,8 @@ add entries to it still reach the visible menu."
 
 (defun my-menu-reconfigure-edit ()
   "Add Duplicate, Select, Delete and Word Count to Edit; drop Execute Command.
-Fill moves to Transform.
+Fill moves to Transform.  Search holds the incremental search entries
+followed by the file and tags searches; the non-incremental ones go.
 Search in Files uses `consult-ripgrep' if available."
   (easy-menu-add-item global-map '(menu-bar edit)
                       [duplicate-dwim duplicate-dwim
@@ -324,6 +325,18 @@ Search in Files uses `consult-ripgrep' if available."
                                    :label "Word Count"
                                    :help "Count the words in the region, or in the buffer if no region is active"]
                       'execute-extended-command)
+  (dolist (key '(search-forward search-backward re-search-forward re-search-backward
+                                separator-repeat-search repeat-search-fwd repeat-search-back))
+    (define-key global-map (vector 'menu-bar 'edit 'search key) nil t))
+  ;; Later definitions land higher in the menu, so add in reverse to keep the stock order.
+  (let ((isearch-map (lookup-key global-map [menu-bar edit i-search])))
+    (dolist (key (reverse '(isearch-forward isearch-backward isearch-forward-regexp
+                                            isearch-backward-regexp isearch-forward-word
+                                            isearch-forward-symbol
+                                            isearch-forward-symbol-at-point)))
+      (define-key global-map (vector 'menu-bar 'edit 'search key)
+                  (cdr (assq key isearch-map)))))
+  (define-key global-map [menu-bar edit i-search] nil t)
   (define-key global-map [menu-bar edit execute-extended-command] nil t)
   (define-key global-map [menu-bar edit fill] nil t))
 

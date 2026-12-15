@@ -18,8 +18,15 @@
     ((menu-bar buffer)
      next-buffer previous-buffer)
     ((menu-bar edit)
-     mark-whole-buffer separator-search fill search
+     mark-whole-buffer separator-search fill search i-search
      execute-extended-command)
+    ((menu-bar edit search)
+     search-forward search-backward re-search-forward re-search-backward
+     separator-repeat-search repeat-search-fwd repeat-search-back separator-tag-search
+     project-search tags-srch tags-continue)
+    ((menu-bar edit i-search)
+     isearch-forward isearch-backward isearch-forward-regexp isearch-backward-regexp
+     isearch-forward-word isearch-forward-symbol isearch-forward-symbol-at-point)
     ((menu-bar tools)
      rgrep grep games separator-games gnus rmail compose-mail directory-search browse-web
      separator-net encryption-decryption separator-encryption-decryption ede semantic
