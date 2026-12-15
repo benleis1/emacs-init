@@ -202,28 +202,21 @@ add entries to it still reach the visible menu."
      :enable (and (use-region-p) (not buffer-read-only))
      :help "Delete whitespace in each line of the rectangle"]))
 
+(easy-menu-define my-edit-copy-register-menu nil
+  "Copy to Register submenu of the Edit menu."
+  '("Copy to Register"
+    ["Copy Region…" copy-to-register :enable (use-region-p)
+     :help "Save the region in a register"]
+    ["Append Region…" append-to-register :enable (use-region-p)
+     :help "Append the region to the text in a register"]
+    ["Prepend Region…" prepend-to-register :enable (use-region-p)
+     :help "Prepend the region to the text in a register"]
+    ["Copy Rectangle…" copy-rectangle-to-register :enable (use-region-p)
+     :help "Save the rectangle in a register"]))
+
 (easy-menu-define my-registers-menu nil
   "Registers submenu of the Tools menu."
   '("Registers"
-    ["Copy Region to Register…" copy-to-register :enable (use-region-p)
-     :help "Save the region in a register"]
-    ["Append Region to Register…" append-to-register :enable (use-region-p)
-     :help "Append the region to the text in a register"]
-    ["Prepend Region to Register…" prepend-to-register :enable (use-region-p)
-     :help "Prepend the region to the text in a register"]
-    ["Copy Rectangle to Register…" copy-rectangle-to-register :enable (use-region-p)
-     :help "Save the rectangle in a register"]
-    ["Insert Register…" insert-register :enable (not buffer-read-only)
-     :help "Insert the contents of a register at point"]
-    "--"
-    ["Save Point to Register…" point-to-register :help "Save point in a register"]
-    ["Save Window Configuration to Register…" window-configuration-to-register
-     :help "Save the current window configuration in a register"]
-    ["Save Frame Set to Register…" frameset-to-register
-     :help "Save the state of all frames in a register"]
-    ["Jump to Register…" jump-to-register
-     :help "Go to the position, window configuration or frame set in a register"]
-    "--"
     ["Store Number in Register…" number-to-register :help "Store a number in a register"]
     ["Increment Register…" increment-register
      :help "Add a number to the number in a register, or append the region to its text"]
@@ -297,7 +290,7 @@ add entries to it still reach the visible menu."
 
 (defun my-menu-reconfigure-edit ()
   "Add Duplicate, Select, Delete and Word Count to Edit; drop Execute Command.
-Fill is hidden in `text-mode' buffers, where Text has its own.
+Fill moves to Transform.
 Search in Files uses `consult-ripgrep' if available."
   (easy-menu-add-item global-map '(menu-bar edit)
                       [duplicate-dwim duplicate-dwim
@@ -305,6 +298,21 @@ Search in Files uses `consult-ripgrep' if available."
                                       :help "Duplicate the current line or region"
                                       :visible (not buffer-read-only)]
                       'mark-whole-buffer)
+  (easy-menu-add-item global-map '(menu-bar edit) my-edit-copy-register-menu 'duplicate-dwim)
+  (easy-menu-add-item global-map '(menu-bar edit)
+                      [insert-register insert-register
+                                       :label "Paste Register…"
+                                       :enable (not buffer-read-only)
+                                       :help "Insert the contents of a register at point"]
+                      'duplicate-dwim)
+  (easy-menu-add-item global-map '(menu-bar edit)
+                      ["Save Point to Register…" point-to-register
+                       :help "Save point in a register"]
+                      'separator-bookmark)
+  (easy-menu-add-item global-map '(menu-bar edit)
+                      ["Jump to Register…" jump-to-register
+                       :help "Go to the position, window configuration or frame set in a register"]
+                      'separator-bookmark)
   (easy-menu-add-item global-map '(menu-bar edit) my-select-menu 'separator-search)
   (easy-menu-add-item global-map '(menu-bar edit) my-delete-menu 'separator-search)
   (when (fboundp 'consult-ripgrep)
@@ -317,11 +325,7 @@ Search in Files uses `consult-ripgrep' if available."
                                    :help "Count the words in the region, or in the buffer if no region is active"]
                       'execute-extended-command)
   (define-key global-map [menu-bar edit execute-extended-command] nil t)
-  (define-key global-map [menu-bar edit fill]
-              '(menu-item "Fill" fill-region
-                          :enable (and mark-active (not buffer-read-only))
-                          :visible (not (derived-mode-p 'text-mode))
-                          :help "Fill text in region to fit between left and right margin")))
+  (define-key global-map [menu-bar edit fill] nil t))
 
 ;;; Transform
 
@@ -338,6 +342,11 @@ global, so these commands stay available when editing code."
                         my-whitespace-menu
                         my-lines-menu
                         my-case-menu
+                        [fill fill-region
+                              :label "Fill"
+                              :enable (and mark-active (not buffer-read-only))
+                              :visible (not (derived-mode-p 'text-mode))
+                              :help "Fill text in region to fit between left and right margin"]
                         "--"
                         [align-regexp align-regexp
                                       :label "Align Regexp…"
@@ -468,7 +477,22 @@ stock submenu stays."
       (setcdr head (cons entry (cdr head)))))
   (dolist (key '(separator-window separator-tab separator-frame))
     (define-key global-map (vector 'menu-bar 'file key) nil t))
+  (my-menu--move-close-and-bookmarks)
   (my-menu--move-options-to-file))
+
+(defun my-menu--move-close-and-bookmarks ()
+  "Put Close first in the Save group; move Bookmarks from Edit after it.
+Bookmarks gets its own section between the Save and Print groups."
+  (let* ((file-map (lookup-key global-map [menu-bar file]))
+         (close (assq 'kill-buffer (cdr file-map)))
+         (bookmarks (assq 'bookmark (cdr (lookup-key global-map [menu-bar edit])))))
+    (when close
+      (define-key global-map [menu-bar file kill-buffer] nil t)
+      (define-key-after file-map [kill-buffer] (cdr close) 'separator-save))
+    (when bookmarks
+      (define-key global-map [menu-bar edit bookmark] nil t)
+      (define-key-after file-map [separator-bookmark] '(menu-item "--") 'revert-buffer)
+      (define-key-after file-map [bookmark] (cdr bookmarks) 'separator-bookmark))))
 
 (defun my-menu--move-options-to-file ()
   "Move the whole Options menu into a submenu of File, above Quit.
@@ -499,10 +523,6 @@ Switch to Buffer uses `consult-buffer' if available, else `switch-to-buffer'."
   `((select-named-buffer menu-item "Switch to Buffer…"
                          ,(if (fboundp 'consult-buffer) 'consult-buffer 'switch-to-buffer)
                          :help "Pick another buffer to make current")
-    (next-buffer menu-item "Next Buffer" next-buffer
-                 :help "Switch to the \"next\" buffer in a cyclic order")
-    (previous-buffer menu-item "Previous Buffer" previous-buffer
-                     :help "Switch to the \"previous\" buffer in a cyclic order")
     (select-buffer-in-project menu-item "Select Buffer In Project…" project-switch-to-buffer
                               :help "Switch to a buffer belonging to the current project")
     (list-all-buffers menu-item "List All Buffers" list-buffers
@@ -517,16 +537,26 @@ Switch to Buffer uses `consult-buffer' if available, else `switch-to-buffer'."
               :help "Decrease the font size of the text in this buffer"))
   "Text size entries of the Windows menu.")
 
+(defconst my-menu--windows-register-entries
+  '((jump-to-register menu-item "Jump to Register…" jump-to-register
+                      :help "Go to the position, window configuration or frame set in a register"))
+  "Register entries of the Windows menu.")
+
 (defconst my-menu--windows-extra-entries
   '((delete-window menu-item "Close Window" delete-window
                    :help "Delete the selected window")
     (other-window menu-item "Other Window" other-window
-                  :help "Select the next window"))
+                  :help "Select the next window")
+    (window-configuration-to-register menu-item "Save Windows to Register…"
+                                      window-configuration-to-register
+                                      :help "Save the current window configuration in a register"))
   "Window entries added to the Windows menu after those taken from File.")
 
 (defconst my-menu--windows-frame-extra-entries
   '((toggle-frame-maximized menu-item "Toggle Maximized Frame" toggle-frame-maximized
-                            :help "Maximize or restore the selected frame"))
+                            :help "Maximize or restore the selected frame")
+    (frameset-to-register menu-item "Save Frames to Register…" frameset-to-register
+                          :help "Save the state of all frames in a register"))
   "Frame entries added to the Windows menu after those taken from File.")
 
 (defun my-menu--take-file-entries (keys)
@@ -576,7 +606,7 @@ have blank names and may be deleted by the time they are picked."
                                    frames)))))))
 
 (defun my-menu--rebuild-windows-menu (&rest _)
-  "Lay out the Windows menu: windows, buffers, frames, then text size.
+  "Lay out the Windows menu: windows, buffers, frames, registers, then text size.
 The list of buffers is dropped, and a Frames submenu of the real top-level frames
 goes at the end of the frames group when several exist."
   (let* ((frames (my-menu--select-frame-submenu))
@@ -585,6 +615,7 @@ goes at the end of the frames group when several exist."
                        (my-menu--windows-buffer-entries)
                        (append (cdr (assq 'frames my-menu--windows-groups))
                                (and frames (list frames)))
+                       my-menu--windows-register-entries
                        my-menu--windows-text-size-entries))
          (entries nil)
          (n 0))
@@ -606,10 +637,10 @@ Place window, tab and frame commands there."
               (cons 'frames (append
                              (my-menu--use-named-new-frame
                               (my-menu--take-file-entries
-                               '(make-frame make-frame-on-monitor delete-this-frame
+                               '(make-frame delete-this-frame
                                             undelete-last-deleted-frame undelete-frame-mode)))
                              my-menu--windows-frame-extra-entries))))
-  (my-menu--take-file-entries '(make-frame-on-display make-tab close-tab))
+  (my-menu--take-file-entries '(make-frame-on-monitor make-frame-on-display make-tab close-tab))
   (define-key global-map [menu-bar buffer] (cons "Windows" global-buffers-menu-map))
   (advice-add 'menu-bar-update-buffers :after #'my-menu--rebuild-windows-menu)
   (menu-bar-update-buffers t))
