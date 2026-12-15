@@ -857,7 +857,7 @@ Each entry is the position of a unique letter, or nil if none."
 KEYMAP defaults to the current menu bar. This only works for GUI mode."
   (interactive)
   (let ((use-file-dialog nil))
-    (unless (display-graphic-p) (user-error "turbo-menus needs a graphical frame"))
+    (unless (display-graphic-p) (user-error "Turbo-menus needs a graphical frame"))
     (run-hooks 'menu-bar-update-hook)
     (turbo-menus--sync-faces)
     (let ((result (turbo-menus--modal keymap)))
