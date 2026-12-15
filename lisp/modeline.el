@@ -380,6 +380,9 @@ EVENT is the click.  The layout is kept in a frame parameter."
            (set-window-configuration saved)
            (set-frame-parameter frame 'my-modeline-saved-windows nil)))))
 
+(defconst my-modeline--bare-help "mouse-1: toggle maximized window\nmouse-3: close window"
+  "Help text for mode-line text that no segment claims.")
+
 (dolist (prefix '(mode-line header-line))
   (keymap-global-set (format "<%s> <mouse-1>" prefix) #'my-modeline-toggle-window-maximized)
   (keymap-global-set (format "<%s> <mouse-3>" prefix) #'mouse-delete-window))
@@ -1067,12 +1070,12 @@ standard close the window line, or nil for nothing extra.")
          (extra (and entry (funcall (cdr entry)))))
     (concat (and extra (concat extra "\n\n")) "mouse-1: close the window")))
 
-(defun my-modeline--propertize-missing (string &rest props)
-  "Add PROPS to the parts of STRING that have no `local-map' of their own."
+(defun my-modeline--propertize-missing (string check-prop &rest props)
+  "Add PROPS to the parts of STRING that have no CHECK-PROP of their own."
   (let ((pos 0) (len (length string)))
     (while (< pos len)
-      (let ((next (next-single-property-change pos 'local-map string len)))
-        (unless (get-text-property pos 'local-map string)
+      (let ((next (next-single-property-change pos check-prop string len)))
+        (unless (get-text-property pos check-prop string)
           (add-text-properties pos next props string))
         (setq pos next))))
   string)
@@ -1085,6 +1088,7 @@ HELP is the `help-echo' text; it defaults to the current buffer's
 LABEL that bring their own `local-map' keep it."
   (my-modeline--propertize-missing
    (concat (or (my-modeline--pin-icon) "") " " label)
+   'local-map
    'help-echo (or help (my-modeline--dedicated-help))
    'mouse-face 'my-modeline-dedicated-highlight
    'local-map my-modeline-dedicated-window-map))
@@ -1153,11 +1157,14 @@ theme switch can't leave it stale."
       (my-modeline--dedicated-render)
     (let* ((left (my-modeline--eval-segments my-modeline-left-segments))
            (right (my-modeline--eval-segments my-modeline-right-segments " ")))
-      (concat left
-	      (my-modeline--right-align
-	       (concat right my-modeline-right-margin))
-	      right
-	      my-modeline-right-margin))))
+      (my-modeline--propertize-missing
+       (concat left
+	       (my-modeline--right-align
+	        (concat right my-modeline-right-margin))
+	       right
+	       my-modeline-right-margin)
+       'help-echo
+       'help-echo my-modeline--bare-help))))
 
 (defvar my-modeline-format
   '("%e" (:eval (my-modeline--render)))
