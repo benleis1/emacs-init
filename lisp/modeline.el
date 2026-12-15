@@ -358,6 +358,32 @@ Kills its buffer too if the mode's entry in
 (defvar my-modeline-dedicated-window-map
   (my-modeline-mouse-map '((mouse-1 . my-modeline-close-dedicated-window))))
 
+;;; Bare mode-line clicks
+;;
+;; Clicks on mode-line text that no segment claims fall through to the global
+;; map: mouse-1 toggles the window between filling the frame and the layout it
+;; had, mouse-3 deletes it (as stock, but also bound for the header-line).
+
+(defun my-modeline-toggle-window-maximized (event)
+  "Make the clicked window fill its frame, or restore the earlier layout.
+EVENT is the click.  The layout is kept in a frame parameter."
+  (interactive "e")
+  (let* ((window (posn-window (event-start event)))
+         (frame (window-frame window))
+         (saved (frame-parameter frame 'my-modeline-saved-windows)))
+    (select-window window)
+    (cond ((not (one-window-p t frame))
+           (set-frame-parameter frame 'my-modeline-saved-windows
+                                (current-window-configuration frame))
+           (delete-other-windows window))
+          (saved
+           (set-window-configuration saved)
+           (set-frame-parameter frame 'my-modeline-saved-windows nil)))))
+
+(dolist (prefix '(mode-line header-line))
+  (keymap-global-set (format "<%s> <mouse-1>" prefix) #'my-modeline-toggle-window-maximized)
+  (keymap-global-set (format "<%s> <mouse-3>" prefix) #'mouse-delete-window))
+
 ;;; Segments
 
 (defun my-modeline--icon-badge ()
