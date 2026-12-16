@@ -386,6 +386,33 @@ global, so these commands stay available when editing code."
     ["Region" center-region :enable (use-region-p)]
     ["Paragraph" center-paragraph]))
 
+(defun my-toggle-auto-fill-exclusive ()
+  "Toggle `auto-fill-mode', turning off `refill-mode' first."
+  (interactive)
+  (when (and (not auto-fill-function) (bound-and-true-p refill-mode))
+    (refill-mode -1))
+  (auto-fill-mode 'toggle))
+
+(defun my-toggle-refill-exclusive ()
+  "Toggle `refill-mode', turning off `auto-fill-mode' first."
+  (interactive)
+  (require 'refill)
+  (when (and (not refill-mode) auto-fill-function)
+    (auto-fill-mode -1))
+  (refill-mode 'toggle))
+
+(defconst my-auto-fill-toggle-item
+  ["Auto Fill Mode" my-toggle-auto-fill-exclusive
+   :style toggle :selected auto-fill-function
+   :help "Toggle Auto Fill mode (turns off Refill mode)"]
+  "Text menu entry replacing the stock Auto Fill toggle.")
+
+(defconst my-refill-toggle-item
+  ["Refill Mode" my-toggle-refill-exclusive
+   :style toggle :selected (bound-and-true-p refill-mode)
+   :help "Toggle Refill mode (turns off Auto Fill mode)"]
+  "Text menu entry toggling `refill-mode'.")
+
 (easy-menu-define my-fill-text-menu nil
   "Fill submenu of the Text menu."
   '("Fill"
@@ -408,8 +435,10 @@ global, so these commands stay available when editing code."
   ;; Separators are stored under a nil key, which `easy-menu-remove-item' cannot match.  The stock
   ;; one only separated the removed entries, so drop it and add one above Auto Fill.
   (setcdr text-mode-menu (assq-delete-all nil (cdr text-mode-menu)))
-  (dolist (item (list my-center-text-menu my-fill-text-menu "--"))
-    (easy-menu-add-item text-mode-menu nil item "Auto Fill")))
+  (dolist (item (list my-center-text-menu my-fill-text-menu "--"
+                      my-auto-fill-toggle-item my-refill-toggle-item))
+    (easy-menu-add-item text-mode-menu nil item "Auto Fill"))
+  (easy-menu-remove-item text-mode-menu nil "Auto Fill"))
 
 ;;; Tools
 
