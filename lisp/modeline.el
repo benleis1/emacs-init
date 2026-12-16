@@ -191,7 +191,8 @@ it can't go stale."
 
 (defcustom my-modeline-wellknown-buffers '((lisp-interaction-mode . "ELISP") (dired-mode . "DIRED") (sh-mode . "sh"))
   "A map for translating well known buffers to a special name."
-  :type '(list string string)
+  :type '(alist :key-type (symbol :tag "Major mode")
+                :value-type (string :tag "Label"))
   :group 'my-modeline
   )
 
