@@ -489,16 +489,29 @@
               (setf (alist-get 'bg-margins modus-themes-common-palette-overrides)
                     (list (my-theme-margin-color theme)))))
 
-;; Themes living next to this file are mine; skip the "Loading a theme can run
-;; Lisp code" prompt, whose per-edit hash check otherwise fires after every tweak.
-(defconst my-local-theme-dir
-  (expand-file-name "lisp" (file-name-directory (file-truename (or load-file-name buffer-file-name)))))
+;; Themes in `user-emacs-directory'/lisp are mine; skip the "Loading a theme can run Lisp code"
+;; prompt, whose per-edit hash check otherwise fires after every tweak.
+(defconst my-local-theme-dir (expand-file-name "lisp" user-emacs-directory))
 
 (advice-add 'load-theme :filter-args
             (lambda (args)
               (if (file-exists-p (expand-file-name (format "%s-theme.el" (car args)) my-local-theme-dir))
                   (list (car args) t (nth 2 args))
                 args)))
+
+;; The untrusted-theme prompt leaves the theme's temp buffer dead, so
+;; `load-theme' would `eval-buffer' an unrelated buffer.  Re-create it.
+(advice-add 'custom-theme-load-confirm :around
+            (lambda (orig hash)
+              (let ((buf (current-buffer))
+                    (text (buffer-string))
+                    (lexical lexical-binding))
+                (prog1 (funcall orig hash)
+                  (unless (buffer-live-p buf)
+                    (set-buffer (get-buffer-create " *custom-theme-restore*"))
+                    (erase-buffer)
+                    (insert text)
+                    (setq lexical-binding lexical))))))
 
 ;; Once the theme has loaded its real `:background-mode' is known. If the
 ;; name-based guess above picked the wrong margin color, fix it and reload.
