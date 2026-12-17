@@ -393,6 +393,7 @@ global, so these commands stay available when editing code."
     (refill-mode -1))
   (auto-fill-mode 'toggle))
 
+(defvar refill-mode)
 (defun my-toggle-refill-exclusive ()
   "Toggle `refill-mode', turning off `auto-fill-mode' first."
   (interactive)
@@ -626,9 +627,11 @@ Switch to Buffer uses `consult-buffer' if available, else `switch-to-buffer'."
           entries))
 
 (defun my-menu--select-frame-submenu ()
-  "Return a Frames menu entry for the live top-level GUI frames, or nil if under two.
-Emacs's own submenu also lists child frames (turbo-menus levels, posframes), which
-have blank names and may be deleted by the time they are picked."
+  "Return a Frames menu entry for the live top-level GUI frames.
+This only returns entries if there are more than 1 frames.
+Emacs's own submenu also lists child frames (turbo-menus levels,
+posframes), which have blank names and may be deleted by the time they
+are picked."
   (let ((frames (seq-filter (lambda (f)
                               (and (frame-live-p f) (not (frame-parent f))
                                    (not (and (fboundp 'frame-initial-p)
@@ -648,9 +651,8 @@ have blank names and may be deleted by the time they are picked."
                                    frames)))))))
 
 (defun my-menu--rebuild-windows-menu (&rest _)
-  "Lay out the Windows menu: windows, buffers, frames, registers, then text size.
-The list of buffers is dropped, and a Frames submenu of the real top-level frames
-goes at the end of the frames group when several exist."
+  "Lay out the Windows menu.
+Section include: windows, buffers, frames, registers, then text size."
   (let* ((frames (my-menu--select-frame-submenu))
          (groups (list (append (cdr (assq 'windows my-menu--windows-groups))
                                my-menu--windows-extra-entries)
