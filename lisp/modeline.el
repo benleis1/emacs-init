@@ -367,13 +367,17 @@ Kills its buffer too if the mode's entry in
 
 (defun my-modeline-toggle-window-maximized (event)
   "Make the clicked window fill its frame, or restore the earlier layout.
-EVENT is the click.  The layout is kept in a frame parameter."
+EVENT is the click.  The layout is kept in a frame parameter.  If
+the frame was split again after maximizing, the earlier saved
+layout is discarded with a warning."
   (interactive "e")
   (let* ((window (posn-window (event-start event)))
          (frame (window-frame window))
          (saved (frame-parameter frame 'my-modeline-saved-windows)))
     (select-window window)
     (cond ((not (one-window-p t frame))
+           (when saved
+             (message "Warning: discarding the layout saved before the last maximize"))
            (set-frame-parameter frame 'my-modeline-saved-windows
                                 (current-window-configuration frame))
            (delete-other-windows window))
