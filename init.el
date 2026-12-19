@@ -702,7 +702,7 @@
             ;; Additional color overrides modus doesn't control by default
 	    (if (facep 'tab-line-tab-inactive)
 		(set-face-attribute 'tab-line-tab-inactive nil :foreground
-				    (modus-themes-get-color-value 'fg-dim t)))
+				    (modus-themes-get-color-value 'fg-alt t)))
 
 	    (if (facep 'my-hl-imenu-face)
 		(set-face-attribute 'my-hl-imenu-face nil :foreground
