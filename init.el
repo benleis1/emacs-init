@@ -2663,6 +2663,10 @@ effect without a restart."
 
 ;; eglot configuration.
 (setq eglot-max-file-watches 5000)
+;; jdtls registers a watcher whose baseUri is the project's parent directory.
+;; Eglot honors that with a synchronous `find' over the whole parent tree,
+;; which froze Emacs for minutes when the parent is a large ~/dev.
+(setq eglot-watch-files-outside-project-root nil)
 (setq eglot-connect-timeout 180)
 ;; eglot really floods the progress queue during initial connections
 ;; and it cuts overhead to have a larger one
