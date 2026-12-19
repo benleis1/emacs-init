@@ -375,7 +375,9 @@ layout is discarded with a warning."
          (frame (window-frame window))
          (saved (frame-parameter frame 'my-modeline-saved-windows)))
     (select-window window)
-    (cond ((not (one-window-p t frame))
+    ;; Side windows survive `delete-other-windows', so judge "maximized" by
+    ;; the main window area being a single leaf rather than `one-window-p'.
+    (cond ((not (window-live-p (window-main-window frame)))
            (when saved
              (message "Warning: discarding the layout saved before the last maximize"))
            (set-frame-parameter frame 'my-modeline-saved-windows
