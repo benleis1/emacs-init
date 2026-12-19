@@ -290,3 +290,128 @@ Calls are recorded in the variable `calls' as (FUNCTION . ARGS), in order."
   (modeline-test--with-waiting-terminal (list nil nil nil nil)
     (my-modeline-switch-to-waiting-terminal '(mouse-1 nil))
     (should-not calls)))
+
+;;; `my-modeline-toggle-window-maximized'
+
+(defmacro modeline-test--with-split-frame (&rest body)
+  "Run BODY with the selected frame split into WIN-A (left) and WIN-B (right).
+The window layout and saved-layout frame parameter are restored afterwards."
+  (declare (indent 0))
+  `(let ((config (current-window-configuration))
+         (frame (selected-frame)))
+     (unwind-protect
+         (progn
+           (delete-other-windows)
+           (set-frame-parameter frame 'my-modeline-saved-windows nil)
+           (let* ((win-a (selected-window))
+                  (win-b (split-window-right)))
+             ,@body))
+       (set-frame-parameter frame 'my-modeline-saved-windows nil)
+       (set-window-configuration config))))
+
+(defun modeline-test--click (window)
+  "A mode-line click event on WINDOW."
+  (list 'mouse-1 (list window 'mode-line 0 nil)))
+
+(ert-deftest modeline-test/toggle-maximized-fills-frame ()
+  (modeline-test--with-split-frame
+    (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+    (should (one-window-p))
+    (should (eq (selected-window) win-b))))
+
+(ert-deftest modeline-test/toggle-maximized-saves-layout-in-frame-parameter ()
+  (modeline-test--with-split-frame
+    (my-modeline-toggle-window-maximized (modeline-test--click win-a))
+    (should (window-configuration-p
+             (frame-parameter frame 'my-modeline-saved-windows)))))
+
+(ert-deftest modeline-test/toggle-maximized-twice-restores-layout ()
+  (modeline-test--with-split-frame
+    (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+    (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+    (should (= (length (window-list frame)) 2))
+    (should (window-live-p win-a))
+    (should (window-live-p win-b))
+    (should-not (frame-parameter frame 'my-modeline-saved-windows))))
+
+(ert-deftest modeline-test/toggle-maximized-alone-without-saved-layout-is-noop ()
+  (let ((config (current-window-configuration))
+        (frame (selected-frame)))
+    (unwind-protect
+        (progn
+          (delete-other-windows)
+          (set-frame-parameter frame 'my-modeline-saved-windows nil)
+          (my-modeline-toggle-window-maximized
+           (modeline-test--click (selected-window)))
+          (should (one-window-p))
+          (should-not (frame-parameter frame 'my-modeline-saved-windows)))
+      (set-window-configuration config))))
+
+(ert-deftest modeline-test/toggle-maximized-warns-when-discarding-saved-layout ()
+  (modeline-test--with-split-frame
+    (my-modeline-toggle-window-maximized (modeline-test--click win-a))
+    ;; Split again after maximizing: the earlier layout is now stale.
+    (let ((win-c (split-window-below))
+          (messages nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (push (apply #'format fmt args) messages))))
+        (my-modeline-toggle-window-maximized (modeline-test--click win-c)))
+      (should (one-window-p))
+      (should (seq-some (lambda (m) (string-match-p "discarding" m)) messages))
+      (should (window-configuration-p
+               (frame-parameter frame 'my-modeline-saved-windows))))))
+
+(ert-deftest modeline-test/toggle-maximized-no-warning-on-first-maximize ()
+  (modeline-test--with-split-frame
+    (let ((messages nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (push (apply #'format fmt args) messages))))
+        (my-modeline-toggle-window-maximized (modeline-test--click win-a)))
+      (should-not messages))))
+
+(defmacro modeline-test--with-side-window (&rest body)
+  "Run BODY (inside `modeline-test--with-split-frame') with a left side window SIDE.
+Like ilist-plus, the window is marked `no-delete-other-windows'."
+  (declare (indent 0))
+  `(let ((side (display-buffer-in-side-window
+                (get-buffer-create " *modeline-test-side*")
+                '((side . left)
+                  (window-parameters . ((no-delete-other-windows . t)))))))
+     (unwind-protect (progn ,@body)
+       (when (window-live-p side) (delete-window side))
+       (kill-buffer " *modeline-test-side*"))))
+
+(ert-deftest modeline-test/toggle-maximized-with-side-window-maximizes-main ()
+  (modeline-test--with-split-frame
+    (modeline-test--with-side-window
+      (should-not (one-window-p))
+      (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+      (should (window-live-p side))
+      (should-not (window-live-p win-a))
+      (should (window-live-p win-b))
+      (should (window-configuration-p
+               (frame-parameter frame 'my-modeline-saved-windows))))))
+
+(ert-deftest modeline-test/toggle-maximized-with-side-window-restores-layout ()
+  (modeline-test--with-split-frame
+    (modeline-test--with-side-window
+      (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+      (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+      (should (window-live-p side))
+      (should (window-live-p win-a))
+      (should (window-live-p win-b))
+      (should (= (length (window-list frame)) 3))
+      (should-not (frame-parameter frame 'my-modeline-saved-windows)))))
+
+(ert-deftest modeline-test/toggle-maximized-single-main-window-with-side-restores ()
+  (modeline-test--with-split-frame
+    (modeline-test--with-side-window
+      (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+      (should (window-live-p side))
+      ;; Only the side window plus one main window remain; not `one-window-p',
+      ;; yet the main area is maximized so the next click must restore.
+      (should-not (one-window-p))
+      (my-modeline-toggle-window-maximized (modeline-test--click win-b))
+      (should (window-live-p win-a)))))
