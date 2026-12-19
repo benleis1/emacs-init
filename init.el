@@ -1374,6 +1374,15 @@ HUNK-ONLY actions are greyed out unless the line is part of a diff-hl hunk.")
       (my-diff-hl-add-menu-actions menu pos)))
   menu)
 
+;; The stock `bookmark-mark' bitmap is only 8 rows tall; use a 16-row ribbon.
+(define-fringe-bitmap 'my-bookmark-mark
+  [#x7e #x7e #x7e #x7e #x7e #x7e #x7e #x7e
+   #x7e #x7e #x7e #x7e #x7e #x66 #x66 #x42]
+  16 8 'center)
+(setopt bookmark-fringe-mark 'my-bookmark-mark)
+(custom-set-faces
+ '(bookmark-face ((t :foreground "red3" :distant-foreground "red3"))))
+
 (my-profile-mark "markdown mode")
 ;;; markdown mode
 
@@ -2324,22 +2333,51 @@ A newly created shell gets the project root as its tab title."
 
   (defun my-ghostel-dwim (&optional arg)
     "Open or reuse the current project's ghostel, else the global `ghostel'.
+From the project's primary terminal, switch to its secondary one if any.
 ARG is passed through to either command."
     (interactive "P")
     (let* ((root (tab-plus-buffer-project-root (current-buffer)))
            ;; Reuse any terminal tab-plus assigns to this project, including ones
            ;; pinned to it or created via plain `ghostel' (whose identity
            ;; `ghostel-project' would not match).
-           (existing (and root (not arg)
-                          (seq-find (lambda (b)
-                                      (and (buffer-local-value 'ghostel--term b)
-                                           (equal (tab-plus-buffer-project-root b) root)))
-                                    (ghostel--all-buffers)))))
+           (terms (and root (not arg) (my-ghostel--project-terminals root)))
+           (existing (if (and (eq (current-buffer) (car terms)) (cdr terms))
+                         (cadr terms)
+                       (car terms))))
       (cond (existing (pop-to-buffer existing
                                      (append display-buffer--same-window-action
                                              '((category . comint)))))
             ((project-current nil) (my-ghostel-project arg))
             (t (ghostel arg)))))
+
+  (defun my-ghostel--project-terminals (root)
+    "Return live ghostel buffers whose tab-plus project root is ROOT."
+    (seq-filter (lambda (b)
+                  (and (buffer-local-value 'ghostel--term b)
+                       (equal (tab-plus-buffer-project-root b) root)))
+                (ghostel--all-buffers)))
+
+  (defun my-ghostel-other ()
+    "Switch to a secondary ghostel in the current project, creating it if needed.
+The primary terminal (the one `my-ghostel-dwim' reuses) is never returned.
+Returns the buffer."
+    (interactive)
+    (let* ((root (tab-plus-buffer-project-root (current-buffer)))
+           (terms (and root (my-ghostel--project-terminals root)))
+           (others (cdr terms))
+           (target (or (seq-find (lambda (b) (not (eq b (current-buffer)))) others)
+                       (car others))))
+      (if target
+          (pop-to-buffer target
+                         (append display-buffer--same-window-action
+                                 '((category . comint))))
+        (let ((default-directory (or root default-directory))
+              (ghostel-buffer-name (if root
+                                       (ghostel--project-buffer-name root)
+                                     ghostel-buffer-name)))
+          ;; A fresh buffer takes the next free name, so the existing primary
+          ;; (if any) keeps its identity.
+          (ghostel '(4))))))
   )
 
 
