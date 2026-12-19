@@ -550,11 +550,21 @@ the others just lose the leading << and trailing >>."
                             :background bg
                             :box `(:line-width -1 :color ,border))))))
 
+(defface my-speedbar-root-icon '((t :inherit dired-directory :height 1.6))
+  "Face for the speedbar root directory glyph."
+  :group 'speedbar)
+
 (defun my-speedbar--root-face (orig &rest args)
-  "Call ORIG with ARGS, then layer `my-speedbar-root-face' over what it drew."
+  "Call ORIG with ARGS, then style the root line it drew."
   (let ((start (point)))
     (prog1 (apply orig args)
-      (add-face-text-property start (point) 'my-speedbar-root-face t))))
+      (add-face-text-property start (point) 'my-speedbar-root-face t)
+      (when (require 'nerd-icons nil t)
+        (put-text-property
+         start (point) 'line-prefix
+         (concat (nerd-icons-mdicon "nf-md-folder_open"
+                                    :face 'my-speedbar-root-icon)
+                 " "))))))
 
 ;; Follow the current file after a shorter idle time than `dframe-update-speed'
 ;; (which is global and shared with other dframe users).
