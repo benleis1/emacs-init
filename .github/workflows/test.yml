@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -25,6 +26,7 @@ jobs:
           cp lisp/*.el ~/.emacs.d/lisp/
 
       - name: Run ERT Tests
+        timeout-minutes: 10
         run: |
           emacs -Q --batch \
             --eval '(package-initialize)' \
