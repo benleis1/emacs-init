@@ -1281,6 +1281,7 @@ So opening a buffer doesn't block on starting Aspell."
 
 ;; Enable which key
 (which-key-mode)
+(setopt which-key-idle-delay 2.0)
 
 (my-profile-mark "diff-hl")
 ;;; diff-hl
@@ -1377,7 +1378,7 @@ HUNK-ONLY actions are greyed out unless the line is part of a diff-hl hunk.")
 ;; The stock `bookmark-mark' bitmap is only 8 rows tall; use a 16-row ribbon.
 (define-fringe-bitmap 'my-bookmark-mark
   [#x7e #x7e #x7e #x7e #x7e #x7e #x7e #x7e
-   #x7e #x7e #x7e #x7e #x7e #x66 #x66 #x42]
+	#x7e #x7e #x7e #x7e #x7e #x66 #x66 #x42]
   16 8 'center)
 (setopt bookmark-fringe-mark 'my-bookmark-mark)
 (custom-set-faces
@@ -3717,7 +3718,6 @@ does not use."
                         (cons #'my-sh-keyword-capf
                               (remq #'sh-completion-at-point-function
                                     completion-at-point-functions)))))
-
 
 (my-profile-mark "SQL")
 ;;; SQL

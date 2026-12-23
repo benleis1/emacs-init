@@ -19,6 +19,7 @@
 
 (defvar speedbar--buffer-name)
 (defvar speedbar--window)
+(defvar speedbar--window-width)
 (defvar my-modeline-format)
 (defvar my-modeline-dedicated-window-modes)
 (defvar my-modeline-dedicated-label-functions)
@@ -53,13 +54,14 @@
 ;;   (nerd-icons-speedbar-mode 1))
 
 ;;; Definitions
-;;
+
 ;; Defined at top level, rather than inside the `with-eval-after-load' forms
 ;; below, so the byte compiler can see them.
 
 ;; Emacs 31's `speedbar-window-mode' never runs `speedbar-mode' in its buffer
 ;; (unlike `speedbar-frame-mode'). Fix that so it runs normally.
 (defun my-speedbar-window-ensure-mode (&rest _)
+  "Make sure there is a speedbar buffer and its in speedbar mode."
   (unless (buffer-live-p speedbar-buffer)
     (with-current-buffer
         (setq speedbar-buffer (get-buffer-create speedbar--buffer-name))
@@ -704,12 +706,16 @@ ORIG returns (INSERT-FN) with no entries when the imenu result was empty."
 ;;; Main Setup
 (with-eval-after-load 'speedbar
   ;; show all files
-  (setq speedbar-show-unknown-files t)
+  (setopt speedbar-show-unknown-files t)
   ;; Don't check and show vc or compile state.
-  (setq speedbar-obj-do-check nil)
-  (setq speedbar-vc-do-check nil)
+  (setopt speedbar-obj-do-check nil)
+  (setopt speedbar-vc-do-check nil)
   ;; don't use a separate frame,
-  (setq speedbar-prefer-window t)
+  (setopt speedbar-prefer-window t)
+
+  ;; speedbar makes it hard to set this dynamically via speedbar-window-default-width
+  ;; so just whack it.
+  (setq speedbar--window-width 40)
 
   ;; Do fixups for v31
   (my-v31-fixups)

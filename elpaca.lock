@@ -127,7 +127,7 @@
  (ilist-plus :source "elpaca-menu-lock-file" :recipe
 	     (:source "elpaca-menu-lock-file" :package "ilist-plus" :id ilist-plus :repo
 		      "https://github.com/benleis1/ilist-plus" :type git :protocol https :inherit t
-		      :depth treeless :ref "054a7c8cf983260930e23120eb7886e42015c28b"))
+		      :depth treeless :ref "1be3fb2cb269bd37a96af308a84a8cc338cf9fff"))
  (llama :source "elpaca-menu-lock-file" :recipe
 	(:package "llama" :fetcher github :repo "tarsius/llama" :files ("llama.el" ".dir-locals.el")
 		  :source "elpaca-menu-lock-file" :id llama :type git :protocol https :inherit t
@@ -315,7 +315,7 @@
  (tab-plus :source "elpaca-menu-lock-file" :recipe
 	   (:source "elpaca-menu-lock-file" :package "tab-plus" :id tab-plus :host github :repo
 		    "benleis1/tab-plus" :files (:defaults "*.png") :type git :protocol https
-		    :inherit t :depth treeless :ref "bf80bc7f4638a9626a80b8b7f109a655c12b076b"))
+		    :inherit t :depth treeless :ref "a29710af599aa18bf51130f22d78bf450292447a"))
  (transient :source "elpaca-menu-lock-file" :recipe
 	    (:package "transient" :fetcher github :repo "magit/transient" :files
 		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
