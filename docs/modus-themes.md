@@ -1,5 +1,5 @@
 # Introduction
-	There are several niceties to modus-themes including its focus on readability But the main reason
+There are several niceties to modus-themes including its focus on readability But the main reason
 why I am extremely fond of the framework is that it creates a logical model that cleanly separates
 **palette definition**, **functional usage** of the palette and **bindings** to faces. This
 separation means it's easy to swap between themes and get usable results without tweaking individual
