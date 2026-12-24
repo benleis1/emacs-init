@@ -139,12 +139,12 @@ And then finally the theme can be assembled:
 
 ```
 ;; Setup the metadata
-(modus-themes-theme 'solarized           ;; name that will be used when choosing the theme in the ui
-		    'modus-themes-solarized      ;; family the theme belongs to.
-		    "Minimal example."           ;; description
-		    'light                       ;; Is it a light or dark theme.
-            'solarized-palette           ;; the palette from above
-		    'solarized-palette-user       ;; the user extra colors from above
+(modus-themes-theme 'solarized            ;; name that will be used when choosing the theme in the ui
+		    'modus-themes-solarized       ;; family the theme belongs to.
+		    "Minimal example."            ;; description
+		    'light                        ;; Is it a light or dark theme.
+            'solarized-palette            ;; the palette from above
+			'solarized-palette-user       ;; tahe user extra colors from above
 		    'solarized-palette-overrides) ;; the user palette overrides from above
 		
 ```
@@ -165,6 +165,12 @@ For our example, there are 3 main areas to (optionally) tweak.
 * The basic syntax colors for code. These are easy to look up from the documentation, fortunately.
 * Highlighting colors which should be mostly chosen from the base colors in Solarized's case.
 * A few miscellaneous cases for links and messages which allow us to use the extra violet and orange accent colors.
+
+
+The `modus-theme-preview-colors-current` buffer is extremely helpful with tuning. From this buffer
+you can see current colors, the base palette and quickly find overrides to try out. In general when
+porting you just want to map existing functional colors onto core the core palette where adjustments
+are desired.
 
 ```
        ;; syntax
