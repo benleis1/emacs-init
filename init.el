@@ -3747,14 +3747,15 @@ does not use."
 ;; Load all of my custom imenu extensions.
 (use-package ilist-plus
   ;; For local test/dev when turned on.
-  ;;:load-path "~/dev/ilist-plus/"
-  :vc (:url "https://github.com/benleis1/ilist-plus")
+  :load-path "~/dev/ilist-plus/"
+
+  ;;:vc (:url "https://github.com/benleis1/ilist-plus")
+  ;; A :load-path copy gets no autoloads, so declare the commands here.
+  :commands (ilist-plus-mode ilist-plus-toggle)
   ;; Idle load instead of at startup; saves ~16 ms.
   :defer 1
   :init
-  ;; Bind the fixed pitch icon font for the imenu modeline
-  (setq ilist-plus-fixed-font my-default-fixed-pitch-font)
-  (setq ilist-plus-focus-after-activation nil)
+  (setopt ilist-plus-focus-after-activation nil)
   :config
   (ilist-plus-mode))
 
