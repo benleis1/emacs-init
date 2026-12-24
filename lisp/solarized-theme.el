@@ -95,7 +95,7 @@
 		    'light  ;; Is it a light or dark theme.
                     'solarized-palette   ;; the palette from above
 		    'solarized-palette-user ;; the user extra color from above
-		    'solarized-palette-overrides) ;; the user paletee overrides from above
+		    'solarized-palette-overrides) ;; the user palette overrides from above
 
 (provide 'solarized-theme)
 
