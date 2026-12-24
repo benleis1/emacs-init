@@ -1,10 +1,11 @@
 # Introduction
-The main reason why I am extremely fond of Modus themes is that they create a logical model that
-cleanly separates **palette definition**, **functional usage** of the palette and **bindings** to
-faces. This separation means it's easy to swap between themes and get usable results without tweaking
-individual faces. For instance, if you desire less syntax coloring in markdown headers, you only need
-to set the overrides once for headings and it takes effect on every theme you load. At the same time
-you achieve consistency since the common functional colors apply to multiple implementations. So the
+	There are several niceties to modus-themes including its focus on readability But the main reason
+why I am extremely fond of the framework is that it creates a logical model that cleanly separates
+**palette definition**, **functional usage** of the palette and **bindings** to faces. This
+separation means it's easy to swap between themes and get usable results without tweaking individual
+faces. For instance, if you desire less syntax coloring in markdown headers, you only need to set
+the overrides once for headings and it takes effect on every theme you load. At the same time you
+achieve consistency since the common functional colors apply to multiple implementations. So the
 same overrides also style the headers in org-mode (unless you override at a more granular level).
 
 ``` 
