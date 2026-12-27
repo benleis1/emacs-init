@@ -1156,8 +1156,8 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
 ;; Load all of my custom tab-line config.
 (use-package tab-plus
   ;; For local testing
-  ;;  :load-path "~/dev/tab-plus/"
-  :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
+  :load-path "~/dev/tab-plus/"
+  ;; :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
   :config
   (tab-plus-mode 1)
   (tab-plus-register-buffer-name-function 'ghostel-mode #'my-ghostel-tab-name))
@@ -1847,7 +1847,7 @@ I use an alarm-clock glyph and countdown or a lingering \"Due\" glyph
 (advice-add 'appt-check :after #'my-appt-mode-line-update)
 
 (setopt calendar-latitude 47.6            ; Seattle, Washington
-      calendar-longitude -122.3)
+	calendar-longitude -122.3)
 
 (my-profile-mark "org-mode")
 ;;; org-mode

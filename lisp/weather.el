@@ -172,6 +172,12 @@ INCHES may be `trace'.  TIME is that of the latest report."
   "Range bar of the selected day."
   :group 'applications)
 
+(defface my-weather-normal
+  '((((background dark)) :strike-through "white")
+    (t :strike-through "black"))
+  "Average maximum and minimum lines in the temperature graph."
+  :group 'applications)
+
 (defface my-weather-humidity
   '((t :foreground "medium sea green"))
   "Range bars in the humidity graph."
@@ -506,14 +512,17 @@ Mark the selected day on the axis in FACE when MARKED is non-nil."
      (list (my-weather--row my-weather--selected)
            (my-weather--total)))))
 
-(defun my-weather--insert-range-graph (ranges label-format face selected-face)
+(defun my-weather--insert-range-graph
+    (ranges label-format face selected-face &optional levels)
   "Draw a bar in FACE spanning each (LOW . HIGH) in RANGES, or none if nil.
-LABEL-FORMAT formats the axis values and SELECTED-FACE marks the selected day."
+LABEL-FORMAT formats the axis values and SELECTED-FACE marks the selected day.
+LEVELS lists for each day the values to draw horizontal lines at."
   (let* ((height 12)
          (selected my-weather--selected)
          (known (or (delq nil (copy-sequence ranges)) '((0 . 1))))
-         (high (apply #'max (mapcar #'cdr known)))
-         (low (apply #'min (mapcar #'car known)))
+         (marks (apply #'append levels))
+         (high (apply #'max (append (mapcar #'cdr known) marks)))
+         (low (apply #'min (append (mapcar #'car known) marks)))
          ;; Leave a row under the lowest value so its bar shows.
          (floor-value (- low (/ (max 0.01 (- high low)) (float height))))
          (span (max 0.01 (- high floor-value))))
@@ -523,7 +532,15 @@ LABEL-FORMAT formats the axis values and SELECTED-FACE marks the selected day."
                 " ┤ ")
         (seq-do-indexed
          (lambda (range n)
-           (let ((cell " "))
+           (let* ((marked (seq-some
+                           (lambda (value)
+                             (= row (min (1- height)
+                                         (floor (* height (/ (- value floor-value)
+                                                             span))))))
+                           (nth n levels)))
+                  ;; Terminals may not strike through blanks.
+                  (blank (if (and marked (not (display-graphic-p))) "─" " "))
+                  (cell blank))
              (when range
                (let ((eighths (- (round (* 8 height (/ (- (cdr range) floor-value) span)))
                                  (* 8 row)))
@@ -532,7 +549,11 @@ LABEL-FORMAT formats the axis values and SELECTED-FACE marks the selected day."
                    (setq cell (propertize
                                (string (aref "▁▂▃▄▅▆▇█" (1- (min 8 eighths))))
                                'face (if (= n selected) selected-face face))))))
-             (insert cell cell " ")))
+             (let ((column (concat cell cell blank)))
+               (when marked
+                 (add-face-text-property 0 (length column) 'my-weather-normal
+                                         nil column))
+               (insert column))))
          ranges)
         (insert "\n")))
     ;; A day with no data has no bar to color.
@@ -553,7 +574,12 @@ CONVERT maps each value to the displayed unit."
     ('temperature
      (my-weather--insert-range-graph
       (my-weather--ranges 4 2 0 #'my-weather--degrees) "%6.0f"
-      'my-weather-temperature 'my-weather-temperature-selected))
+      'my-weather-temperature 'my-weather-temperature-selected
+      (mapcar (lambda (day)
+                (pcase-let ((`(,_ ,avgmax ,_ ,avgmin) (nth 4 day)))
+                  (mapcar #'my-weather--degrees
+                          (delq nil (list avgmax avgmin)))))
+              my-weather--days)))
     ('humidity
      (my-weather--insert-range-graph
       (my-weather--ranges 5 2 1 #'identity) "%6.0f"
