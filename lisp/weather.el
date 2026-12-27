@@ -29,30 +29,45 @@
 (defun my-weather--complain (text)
   (message "Weather: %s" text))
 
+(defun my-weather--curl-error (url status output)
+  "Describe the failure of curl on URL from its exit STATUS and OUTPUT."
+  (format "%s: %s"
+          (if (string-match "//\\([^/?]+\\)" url) (match-string 1 url) url)
+          ;; OUTPUT may hold part of the body ahead of the error.
+          (if (string-match "curl: ([0-9]+).*" output)
+              (match-string 0 output)
+            (format "curl failed with status %s" status))))
+
 (defun my-weather--get (url callback &optional errback)
   "Fetch URL in the background, then call CALLBACK with its body.
-If the request or CALLBACK fails, call ERRBACK with a description.
-Return the curl process."
-  (let ((output (generate-new-buffer " *weather-fetch*" t)))
-    (make-process
-     :name "weather-fetch"
-     :buffer output
-     :command (list "curl" "-q" "-sS" "-f" "-L" "--max-time" "30"
-                    "--retry" "3" "--retry-max-time" "60" url)
-     :coding 'utf-8
-     :connection-type 'pipe
-     :noquery t
-     :sentinel
-     (lambda (process _event)
-       (unless (process-live-p process)
-         (let ((text (with-current-buffer output (buffer-string))))
-           (kill-buffer output)
-           (condition-case err
-               (if (eql (process-exit-status process) 0)
-                   (funcall callback text)
-                 (error "%s" (string-trim text)))
-             (error (funcall (or errback #'my-weather--complain)
-                             (error-message-string err))))))))))
+If curl or CALLBACK fails, call ERRBACK with a description.
+Return the curl process, or nil if it could not start."
+  (let ((output (generate-new-buffer " *weather-fetch*" t))
+        (fail (or errback #'my-weather--complain)))
+    (condition-case err
+        (make-process
+         :name "weather-fetch"
+         :buffer output
+         :command (list "curl" "-q" "-sS" "-f" "-L" "--max-time" "30"
+                        "--retry" "3" "--retry-max-time" "60" url)
+         :coding 'utf-8
+         :connection-type 'pipe
+         :noquery t
+         :sentinel
+         (lambda (process _event)
+           (unless (process-live-p process)
+             (let ((text (with-current-buffer output (buffer-string)))
+                   (status (process-exit-status process)))
+               (kill-buffer output)
+               (condition-case err
+                   (if (eql status 0)
+                       (funcall callback text)
+                     (funcall fail (my-weather--curl-error url status text)))
+                 (error (funcall fail (error-message-string err))))))))
+      (error
+       (kill-buffer output)
+       (funcall fail (error-message-string err))
+       nil))))
 
 (defun my-weather--hourly-reports (station timezone first last callback errback)
   "Pass CALLBACK the hourly reports at STATION from date FIRST through LAST.
@@ -1048,7 +1063,10 @@ Data already shown stays if the fetch fails."
                           (my-weather--render)
                           (when (eq my-weather--mode 'current)
                             (my-weather--fetch-current))
-                          (message nil))))))
+                          ;; Leave any error reported meanwhile on screen.
+                          (when (string-prefix-p "Fetching weather"
+                                                 (or (current-message) ""))
+                            (message nil)))))))
            (my-weather--fetch-sun
             location timezone (car (car entries)) (car (car (last entries)))
             show
