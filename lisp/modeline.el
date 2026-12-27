@@ -218,12 +218,36 @@ Its file extension when visiting a file, or the first few letters of
                            :face 'my-modeline-file-icon-face
 			   )))
 
+(defun my-modeline--svg-color (color)
+  "COLOR as an SVG-safe \"#rrggbb\" string."
+  (apply #'color-rgb-to-hex (append (color-name-to-rgb color) '(2))))
+
+(defun my-modeline--file-type-divider-image ()
+  "The divider as an image drawn at the same opacity as the badge."
+  (let* ((w (window-font-width nil 'mode-line))
+         (h (window-font-height nil 'mode-line))
+         (chip (face-background 'my-modeline-file-icon-face nil t))
+         (bg (face-background (if (mode-line-window-selected-p)
+                                  'mode-line-active
+                                'mode-line-inactive)
+                              nil 'default))
+         (svg (format "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d'><rect width='%d' height='%d' fill='%s'/><path d='M0 0L%d %sL0 %dz' fill='%s'/></svg>"
+                      w h w h (my-modeline--svg-color bg)
+                      w (/ h 2.0) h (my-modeline--svg-color chip))))
+    (propertize " " 'display (create-image svg 'svg t :scale 1 :ascent 'center
+                                           :ns-alpha-background t))))
+
 (defun my-modeline--file-type-divider ()
-  "Return a solid right-pointing divider glyph.
-Uses `my-modeline-file-icon-divider-face' and caps off the
-powerline-style file-type badge as it fades into the plain mode-line."
-  (my-modeline-icon-safe #'nerd-icons-powerline "nf-pl-left_hard_divider"
-                         :face 'my-modeline-file-icon-divider-face))
+  "Return a solid right-pointing divider.
+Caps off the powerline-style file-type badge as it fades into the plain
+mode-line.  An image where Emacs can draw it translucent, otherwise a
+glyph using `my-modeline-file-icon-divider-face'."
+  (if (and (featurep 'ns-alpha-images)
+           (display-graphic-p)
+           (image-type-available-p 'svg))
+      (my-modeline--file-type-divider-image)
+    (my-modeline-icon-safe #'nerd-icons-powerline "nf-pl-left_hard_divider"
+                           :face 'my-modeline-file-icon-divider-face)))
 
 (defun my-modeline--buffer-icon ()
   "Powerline-style file-type badge: an icon and a short, up cased extension label.

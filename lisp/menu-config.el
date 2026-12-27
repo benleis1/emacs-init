@@ -485,7 +485,10 @@ a terminal entry, if available."
   (easy-menu-add-item global-map '(menu-bar tools)
                       [my-speedbar speedbar
                                    :label "Speedbar"
-                                   :help "Show or hide the speedbar frame"]))
+                                   :help "Show or hide the speedbar frame"])
+  ;; Last, because entries above are positioned relative to `compile'.
+  (dolist (key '(compile gdb))
+    (define-key global-map (vector 'menu-bar 'tools key) nil t)))
 
 (defun my-menu-dired-here ()
   "Open Dired in the current buffer's directory."

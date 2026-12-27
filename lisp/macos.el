@@ -73,7 +73,10 @@
 (defvar my-alpha-frame-reset-params)
 (setq my-alpha-frame-params '((alpha-background . 0.60)
                               (ns-background-blur . 20)
-                              (ns-alpha-elements ns-alpha-all))
+                              ;; Not ns-alpha-all, which would include ns-alpha-scroll-bar.
+                              (ns-alpha-elements ns-alpha-default ns-alpha-fringe
+                                                 ns-alpha-box ns-alpha-stipple
+                                                 ns-alpha-relief ns-alpha-glyphs))
       my-alpha-frame-reset-params '((alpha-background . 1.0)
                                     (ns-background-blur . 0)
                                     (ns-alpha-elements)))

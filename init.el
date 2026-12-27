@@ -629,6 +629,9 @@
 	(fg-paren-match red)
 	(bg-paren-match bg-red-intense)
 
+	;; highlight
+	(bg-completion yellow-soft)
+
 	;; Current set of coding keyword color selections.
 	(keyword green-warmer)
 	(type unspecified)
@@ -1842,6 +1845,9 @@ I use an alarm-clock glyph and countdown or a lingering \"Due\" glyph
     (force-mode-line-update t)))
 
 (advice-add 'appt-check :after #'my-appt-mode-line-update)
+
+(setopt calendar-latitude 47.6            ; Seattle, Washington
+      calendar-longitude -122.3)
 
 (my-profile-mark "org-mode")
 ;;; org-mode
@@ -3737,13 +3743,6 @@ does not use."
 (my-profile-mark "ilist-plus")
 ;;; ilist-plus
 ;; Note: C-\ is bound to smart toggle.
-(my-ignore
- (use-package imenu-list
-   :ensure t
-   :config
-   ;; rescan buffers as they change
-   (setq imenu-auto-rescan t)))
-
 ;; Load all of my custom imenu extensions.
 (use-package ilist-plus
   ;; For local test/dev when turned on.
@@ -4338,6 +4337,16 @@ editable field."
                   (list text)
                 (list "-f" font text))))
     (apply #'call-process "figlet" nil (current-buffer) nil args)))
+
+;;; weather dashboard
+(use-package weather
+  :ensure nil
+  :commands my-weather
+  :init
+  (define-key-after (lookup-key global-map [menu-bar tools]) [my-weather]
+    '(menu-item "Weather Dashboard" my-weather
+                :help "Current conditions and weather history")
+    t))
 
 (my-profile-mark "Local.el loading")
 ;;; Local.el loading
