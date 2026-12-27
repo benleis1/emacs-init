@@ -116,16 +116,23 @@ TIMEZONE is the station's.  ERRBACK is as for `my-weather--get'."
 
 (defun my-weather--hourly-total (reports date)
   "Return (INCHES . TIME) summed from REPORTS for DATE, or nil.
-TIME is that of the latest report."
+INCHES may be `trace'.  TIME is that of the latest report."
   (let ((start 0)
         (total 0.0)
+        (measured nil)
+        (trace nil)
         (last-time nil))
-    (while (string-match (concat "^[A-Z0-9]+," date " \\([0-9:]+\\),\\([0-9.]+\\)") reports start)
+    (while (string-match (concat "^[A-Z0-9]+," date " \\([0-9:]+\\),\\([0-9.]+\\|[TM]\\)")
+                         reports start)
       (setq last-time (match-string 1 reports)
-            total (+ total (string-to-number (match-string 2 reports)))
-            start (match-end 0)))
-    (when last-time
-      (cons total last-time))))
+            start (match-end 0))
+      (pcase (match-string 2 reports)
+        ("M")
+        ("T" (setq measured t trace t))
+        (inches (setq measured t
+                      total (+ total (string-to-number inches))))))
+    (when measured
+      (cons (if (and trace (= total 0)) 'trace total) last-time))))
 
 ;;; weather dashboard
 
@@ -331,8 +338,8 @@ TIMEZONE is the location's.  ERRBACK is as for `my-weather--get'."
 
 (defun my-weather--sun-total-row ()
   (let ((total (lambda (field)
-                 (my-weather--duration
-                  (apply #'+ 0 (delq nil (mapcar field my-weather--sun)))))))
+                 (let ((known (delq nil (mapcar field my-weather--sun))))
+                   (my-weather--duration (and known (apply #'+ known)))))))
     (list (list (format "%d-day total" (length my-weather--days)) "" ""
                 (funcall total #'caddr)
                 (funcall total #'cadddr))
@@ -592,7 +599,13 @@ CONVERT maps each value to the displayed unit."
       ;; A day with no bar to color is marked on the axis.
       (my-weather--insert-axis (= 0 (nth selected values)) selected-face)))))
 
+(defun my-weather--check-mode ()
+  "Signal an error outside the dashboard, whose text rendering erases."
+  (unless (derived-mode-p 'my-weather-mode)
+    (user-error "Not in a weather dashboard buffer")))
+
 (defun my-weather--render ()
+  (my-weather--check-mode)
   (if my-weather--days
       (my-weather--render-data)
     (let ((inhibit-read-only t))
@@ -796,6 +809,7 @@ CONVERT maps each value to the displayed unit."
 (defun my-weather-toggle-units ()
   "Switch between imperial and metric measures."
   (interactive)
+  (my-weather--check-mode)
   (when-let* ((day (get-text-property (point) 'my-weather-day)))
     (setq my-weather--selected day))
   (setq my-weather-units (if (eq my-weather-units 'metric) 'imperial 'metric))
@@ -893,7 +907,11 @@ CONVERT maps each value to the displayed unit."
 
 (define-derived-mode my-weather-mode special-mode "Weather"
   "Major mode for the weather dashboard."
-  (setq truncate-lines t))
+  (setq truncate-lines t)
+  (setq-local revert-buffer-function
+              (lambda (&rest _)
+                (my-weather--load my-weather-station my-weather-timezone
+                                  (my-weather--shown-days)))))
 
 ;; Set by `define-derived-mode' below.
 (declare-function my-weather-mode "weather")
