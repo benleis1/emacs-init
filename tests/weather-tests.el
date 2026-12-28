@@ -75,6 +75,23 @@ SEA,2026-01-02 00:53,M,M,M,M
                         nil empty empty))
                 'trace))))
 
+(ert-deftest my-weather-test-air-stats ()
+  (let ((stats (my-weather--air-stats
+                "{\"hourly\":{\"time\":[\"2026-01-01T00:00\",\"2026-01-01T01:00\",\"2026-01-01T02:00\",\"2026-01-01T03:00\"],\"us_aqi\":[20,null,40,90]}}"
+                "2026-01-01T02:30")))
+    (should (equal (gethash "2026-01-01" stats) '(30.0 40 20)))))
+
+(ert-deftest my-weather-test-map-helpers ()
+  (let ((my-weather-air-colors '((0 . "#000000") (100 . "#ffffff"))))
+    (should (equal (my-weather--air-color 50) "#7f7f7f"))
+    (should (equal (my-weather--air-color 500) "#ffffff")))
+  (should (equal (my-weather--latest-frame
+                  "<Domain>2026-01-01/2026-01-01T13:50:00Z/PT10M,2026-01-01T14:10:00Z/2026-01-01T20:10:00Z/PT10M</Domain>")
+                 "2026-01-01T20:10:00Z"))
+  (should (equal (my-weather--satellite-layer '(47.4 -122.3))
+                 "GOES-West_ABI_GeoColor"))
+  (should-not (my-weather--satellite-layer '(13.5 144.8))))
+
 (ert-deftest my-weather-test-formatting ()
   (let ((my-weather-units 'imperial))
     (should (equal (my-weather--number 1.0) "1.00"))

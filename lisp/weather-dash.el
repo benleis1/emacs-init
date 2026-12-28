@@ -3,7 +3,9 @@
 ;;; Commentary:
 
 ;; `M-x my-weather' shows current conditions, rain, sun, temperature,
-;; humidity and pressure for a US airport weather station.
+;; humidity, pressure and air quality for a US airport weather station.
+;; In graphical Emacs the current conditions include satellite and air
+;; quality maps.
 
 ;;; Code:
 
@@ -40,19 +42,22 @@
               (match-string 0 output)
             (format "curl failed with status %s" status))))
 
-(defun my-weather--get (url callback &optional errback)
+(defun my-weather--get (url callback &optional errback binary)
   "Fetch URL in the background, then call CALLBACK with its body.
 If curl or CALLBACK fails, call ERRBACK with a description.
+The body is raw bytes if BINARY is non-nil.
 Return the curl process, or nil if it could not start."
   (let ((output (generate-new-buffer " *weather-fetch*" t))
         (fail (or errback #'my-weather--complain)))
+    (when binary
+      (with-current-buffer output (set-buffer-multibyte nil)))
     (condition-case err
         (make-process
          :name "weather-fetch"
          :buffer output
          :command (list "curl" "-q" "-sS" "-f" "-L" "--max-time" "30"
                         "--retry" "3" "--retry-max-time" "60" url)
-         :coding 'utf-8
+         :coding (if binary 'binary 'utf-8)
          :connection-type 'pipe
          :noquery t
          :sentinel
@@ -99,14 +104,18 @@ TIMEZONE is the station's.  ERRBACK is as for `my-weather--get'."
 
 (defun my-weather--hourly-stats (reports column)
   "Return a table from date to (MEAN MAX MIN) of COLUMN in REPORTS."
-  (let ((values (make-hash-table :test #'equal))
-        (stats (make-hash-table :test #'equal)))
+  (let ((values (make-hash-table :test #'equal)))
     (dolist (line (split-string (or reports "") "\n" t))
       (let* ((fields (split-string line ","))
              (value (nth column fields)))
         (when (and value (string-match-p "\\`-?[0-9.]+\\'" value))
           (push (string-to-number value)
                 (gethash (car (split-string (nth 1 fields))) values)))))
+    (my-weather--summarize values)))
+
+(defun my-weather--summarize (values)
+  "Return a table from date to (MEAN MAX MIN) of the lists in VALUES."
+  (let ((stats (make-hash-table :test #'equal)))
     (maphash (lambda (date numbers)
                (puthash date
                         (list (/ (apply #'+ 0.0 numbers) (length numbers))
@@ -186,6 +195,18 @@ Each element is (HPA . COLOR)."
   :type '(alist :key-type number :value-type color)
   :group 'applications)
 
+(defcustom my-weather-air-colors
+  '((25 . "#22c55e")
+    (75 . "#facc15")
+    (125 . "#f97316")
+    (175 . "#ef4444")
+    (250 . "#a855f7")
+    (350 . "#7f1d1d"))
+  "Gradient of the air quality graph's bars, cleanest first.
+Each element is (AQI . COLOR), following the EPA categories."
+  :type '(alist :key-type number :value-type color)
+  :group 'applications)
+
 (defface my-weather-daylight
   '((t :inherit shadow))
   "Daylight without sunshine in the sun graph."
@@ -223,12 +244,13 @@ Each element is (HPA . COLOR)."
 
 (defvar-local my-weather--name nil)
 (defvar-local my-weather--days nil
-  "List of (DATE RAIN AVERAGE HOURLY TEMPS HUMIDITY PRESSURE), oldest first.
+  "List of (DATE RAIN AVERAGE HOURLY TEMPS HUMIDITY PRESSURE AIR), oldest first.
 RAIN is inches, `trace' or nil if unknown.  AVERAGE is inches or nil.
 HOURLY is the time of the last hourly report when RAIN was summed from them.
 TEMPS is (MAX AVGMAX MIN AVGMIN PARTIAL); temperatures are Fahrenheit or
 nil, and PARTIAL is non-nil if MAX or MIN came from hourly reports.
-HUMIDITY (percent) and PRESSURE (hPa) are (MEAN MAX MIN) or nil.")
+HUMIDITY (percent), PRESSURE (hPa) and AIR (US AQI) are (MEAN MAX MIN)
+or nil.")
 (defvar-local my-weather--selected 0
   "Index of the day under point in the table.")
 (defvar-local my-weather--chart-size nil
@@ -237,6 +259,10 @@ HUMIDITY (percent) and PRESSURE (hPa) are (MEAN MAX MIN) or nil.")
   "(LATITUDE LONGITUDE) of the station.")
 (defvar-local my-weather--observation nil
   "Latest observation alist, an error string, or nil while loading.")
+(defvar-local my-weather--satellite nil
+  "List of (TIME IMAGE), an error string, or nil while loading.")
+(defvar-local my-weather--air-map nil
+  "List of (TIME IMAGE), an error string, or nil while loading.")
 (defvar-local my-weather--forecast nil
   "List of today's forecast periods, an error string, or nil while loading.")
 (defvar-local my-weather--status nil
@@ -312,6 +338,32 @@ TIMEZONE is the location's.  ERRBACK is as for `my-weather--get'."
                           (alist-get 'sunrise daily) (alist-get 'sunset daily)
                           (alist-get 'daylight_duration daily)
                           (alist-get 'sunshine_duration daily)))))
+   errback))
+
+(defun my-weather--air-stats (body now)
+  "Return a table from date to (MEAN MAX MIN) AQI in BODY through time NOW."
+  (let ((hourly (alist-get 'hourly (json-parse-string body :object-type 'alist
+                                                      :array-type 'list
+                                                      :null-object nil)))
+        (values (make-hash-table :test #'equal)))
+    (seq-mapn (lambda (time aqi)
+                ;; Later hours are forecasts.
+                (when (and aqi (not (string< now time)))
+                  (push aqi (gethash (substring time 0 10) values))))
+              (alist-get 'time hourly) (alist-get 'us_aqi hourly))
+    (my-weather--summarize values)))
+
+(defun my-weather--fetch-air (location timezone first last callback errback)
+  "Pass CALLBACK the AQI stats at LOCATION from date FIRST through LAST.
+TIMEZONE is the location's.  ERRBACK is as for `my-weather--get'."
+  (my-weather--get
+   (format "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s&start_date=%s&end_date=%s&hourly=us_aqi&timezone=%s"
+           (car location) (cadr location) first last
+           (url-hexify-string timezone))
+   (lambda (body)
+     (funcall callback
+              (my-weather--air-stats
+               body (format-time-string "%FT%H:%M" nil timezone))))
    errback))
 
 (defun my-weather--duration (seconds)
@@ -400,6 +452,7 @@ FORMATTER formats each of the mean, maximum and minimum."
       ('temperature (my-weather--temperature-row day index))
       ('humidity (my-weather--stats-row day 5 #'my-weather--percent index))
       ('pressure (my-weather--stats-row day 6 #'my-weather--pressure index))
+      ('air (my-weather--stats-row day 7 #'my-weather--percent index))
       (_ (my-weather--day-row day index)))))
 
 (defun my-weather--insert-grid (rows &optional graph)
@@ -415,7 +468,7 @@ TOTAL is non-nil for a row to shade.  GRAPH drops the sun times."
                   (pcase my-weather--mode
                     ('sun '("Date" "Sunrise" "Sunset" "Daylight" "Sunshine"))
                     ('temperature '("Date" "Max" "Avg max" "Min" "Avg min"))
-                    ((or 'humidity 'pressure) '("Date" "Mean" "Max" "Min"))
+                    ((or 'humidity 'pressure 'air) '("Date" "Mean" "Max" "Min"))
                     (_ '("Date" "Rain" "Average")))))
          (rows (mapcar (lambda (row) (cons (funcall trim (car row)) (cdr row)))
                        rows))
@@ -478,6 +531,7 @@ TOTAL is non-nil for a row to shade.  GRAPH drops the sun times."
             ('temperature (my-weather--mean-row 4 '(0 1 2 3) #'my-weather--temperature))
             ('humidity (my-weather--mean-row 5 '(0 1 2) #'my-weather--percent))
             ('pressure (my-weather--mean-row 6 '(0 1 2) #'my-weather--pressure))
+            ('air (my-weather--mean-row 7 '(0 1 2) #'my-weather--percent))
             (_ (my-weather--total-row)))
           '(nil t)))
 
@@ -638,6 +692,10 @@ LABEL and LEVELS are as for `my-weather--chart'."
       (mapcar (pcase-lambda (`(,hpa . ,color))
                 (cons (my-weather--pressure-value hpa) color))
               my-weather-pressure-colors)))
+    ('air
+     (my-weather--range-chart
+      size (my-weather--ranges 7 2 1 #'identity)
+      #'my-weather--percent my-weather-air-colors))
     (_
      (let* ((sun (eq my-weather--mode 'sun))
             (hours (lambda (field)
@@ -796,6 +854,246 @@ LABEL and LEVELS are as for `my-weather--chart'."
                               (t (format "%.0f mi" (/ visibility 1609.344)))))))
          (insert (format "  %-12s %s\n" label value)))))))
 
+;;; maps
+
+(defun my-weather--frame (location span)
+  "Return (BOUNDS WIDTH HEIGHT) for a map SPAN degrees tall around LOCATION.
+BOUNDS is (WEST SOUTH EAST NORTH) in degrees."
+  (pcase-let* ((`(,lat ,lon) location)
+               (shrink (cos (degrees-to-radians lat)))
+               (width (* 9 (round (* 80 shrink))))
+               (height (* 7 80))
+               (across (/ (* span width) (float height) shrink)))
+    (list (list (- lon (/ across 2)) (- lat (/ span 2.0))
+                (+ lon (/ across 2)) (+ lat (/ span 2.0)))
+          width height)))
+
+(defun my-weather--bbox (bounds)
+  (mapconcat (lambda (degrees) (format "%.3f" degrees)) bounds ","))
+
+(defun my-weather--wms-url (frame format layers)
+  "Return the NASA GIBS address of LAYERS in FRAME as image FORMAT."
+  (pcase-let ((`(,bounds ,width ,height) frame))
+    (format "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&SRS=EPSG:4326&STYLES=&BBOX=%s&WIDTH=%d&HEIGHT=%d&FORMAT=%s&LAYERS=%s"
+            (my-weather--bbox bounds) width height format layers)))
+
+(defun my-weather--borders-url (frame)
+  "Return the address of the US Census state borders crossing FRAME."
+  (pcase-let ((`(,(and bounds `(,_ ,south ,_ ,north)) ,_ ,height) frame))
+    ;; Detail finer than a pixel is left out.
+    (format "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0/query?geometry=%s&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=STUSAB&maxAllowableOffset=%.4f&geometryPrecision=3&f=geojson"
+            (my-weather--bbox bounds) (/ (- north south) height))))
+
+(defun my-weather--rings (coordinates)
+  "Return the point lists in GeoJSON COORDINATES, however deeply nested."
+  (if (numberp (caar coordinates))
+      (list coordinates)
+    (mapcan #'my-weather--rings coordinates)))
+
+(defun my-weather--draw-borders (svg frame geojson)
+  "Draw on SVG the state borders of GEOJSON that fall in FRAME."
+  (pcase-let* ((`((,west ,south ,east ,north) ,width ,height) frame)
+               (reply (json-parse-string geojson :object-type 'alist
+                                         :array-type 'list)))
+    (dolist (feature (or (alist-get 'features reply)
+                         (error "No state borders for this map")))
+      (dolist (ring (my-weather--rings
+                     (alist-get 'coordinates (alist-get 'geometry feature))))
+        (let ((points (mapcar
+                       (pcase-lambda (`(,lon ,lat))
+                         (cons (* width (/ (- lon west) (- east west)))
+                               (* height (/ (- north lat) (- north south)))))
+                       ring)))
+          ;; The white edge shows the line on dark ground.
+          (svg-polyline svg points :fill "none" :stroke "white"
+                        :stroke-width 2.5 :stroke-opacity 0.7)
+          (svg-polyline svg points :fill "none" :stroke "#333333"
+                        :stroke-width 1))))))
+
+(defun my-weather--get-all (urls callback errback)
+  "Fetch the bytes of URLS in turn, then call CALLBACK with them all."
+  (if urls
+      (my-weather--get
+       (car urls)
+       (lambda (body)
+         (my-weather--get-all (cdr urls)
+                              (lambda (rest) (funcall callback (cons body rest)))
+                              errback))
+       errback t)
+    (funcall callback nil)))
+
+(defun my-weather--embed (svg data type width height)
+  "Cover SVG of WIDTH by HEIGHT with the image DATA of TYPE."
+  ;; The map servers report some errors as a successful text reply.
+  (unless (eq (image-type-from-data data) type)
+    (error "Map server sent no %s image" type))
+  (svg-embed svg data (format "image/%s" type) t
+             :x 0 :y 0 :width width :height height))
+
+(defun my-weather--air-color (aqi)
+  "Return the color of AQI on the `my-weather-air-colors' gradient."
+  (let ((stops my-weather-air-colors))
+    (while (and (cdr stops) (> aqi (car (cadr stops))))
+      (setq stops (cdr stops)))
+    (pcase-let ((`((,low . ,from) . ,rest) stops))
+      (if (or (null rest) (<= aqi low))
+          from
+        (pcase-let* ((`(,high . ,to) (car rest))
+                     (part (/ (- aqi low) (float (- high low))))
+                     ;; `color-values' alone is approximate on terminals.
+                     (values (lambda (color)
+                               (or (color-values-from-color-spec color)
+                                   (color-values color)))))
+          (apply #'color-rgb-to-hex
+                 (append (seq-mapn (lambda (a b) (/ (+ a (* part (- b a))) 65535.0))
+                                   (funcall values from)
+                                   (funcall values to))
+                         '(2))))))))
+
+(defun my-weather--air-image (frame values coast borders)
+  "Return the map of AQI VALUES in FRAME under COAST and BORDERS outlines."
+  (pcase-let* ((`(,_ ,width ,height) frame)
+               (svg (svg-create width height))
+               (cell (/ width 9))
+               (x (lambda (n) (* cell (% n 9))))
+               (y (lambda (n) (* 80 (/ n 9)))))
+    (seq-do-indexed
+     (lambda (value n)
+       (svg-rectangle svg (funcall x n) (funcall y n) cell 80
+                      :fill (if value (my-weather--air-color value) "#999999")))
+     values)
+    (my-weather--embed svg coast 'png width height)
+    (my-weather--draw-borders svg frame borders)
+    (svg-circle svg (/ width 2) (/ height 2) 20
+                :fill "none" :stroke "black" :stroke-width 2)
+    (seq-do-indexed
+     (lambda (value n)
+       ;; A white halo keeps the number readable over the outlines.
+       (dolist (paint '(("white" . 4) ("black" . 0)))
+         (svg-text svg (if value (format "%d" value) "-")
+                   :x (+ (funcall x n) (/ cell 2)) :y (+ (funcall y n) 45)
+                   :text-anchor "middle" :font-size 15 :font-family "sans-serif"
+                   :fill (car paint) :stroke (car paint)
+                   :stroke-width (cdr paint))))
+     values)
+    (svg-image svg :scale 1)))
+
+(defun my-weather--fetch-air-map (location timezone callback errback)
+  "Pass CALLBACK (TIME IMAGE) of current air quality around LOCATION.
+TIMEZONE is the location's.  ERRBACK is as for `my-weather--get'."
+  (pcase-let* ((`(,lat ,lon) location)
+               (frame (my-weather--frame location 2.8))
+               (lats nil)
+               (lons nil))
+    ;; One point per square, row by row from the northwest.
+    (dotimes (row 7)
+      (dotimes (column 9)
+        (push (format "%.2f" (+ lat (* 0.4 (- 3 row)))) lats)
+        (push (format "%.2f" (+ lon (* 0.4 (- column 4)))) lons)))
+    (my-weather--get-all
+     (list (format "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s&current=us_aqi&timezone=%s"
+                   (string-join (nreverse lats) ",")
+                   (string-join (nreverse lons) ",")
+                   (url-hexify-string timezone))
+           (my-weather--wms-url frame "image/png" "Coastlines_15m&TRANSPARENT=TRUE")
+           (my-weather--borders-url frame))
+     (pcase-lambda (`(,body ,coast ,borders))
+       (let ((points (mapcar (lambda (point) (alist-get 'current point))
+                             (json-parse-string body :object-type 'alist
+                                                :array-type 'list
+                                                :null-object nil))))
+         (funcall callback
+                  (list (substring (alist-get 'time (car points)) 11)
+                        (my-weather--air-image
+                         frame
+                         (mapcar (lambda (point) (alist-get 'us_aqi point)) points)
+                         coast borders)))))
+     errback)))
+
+(defun my-weather--latest-frame (domains)
+  "Return the newest time in the GIBS DOMAINS reply, or signal an error."
+  (if (string-match "\\([0-9-]+T[0-9:]+Z\\)\\(?:/PT[0-9A-Z]+\\)?</Domain>" domains)
+      (match-string 1 domains)
+    (error "No recent satellite image")))
+
+(defun my-weather--satellite-layer (location)
+  "Return the GIBS layer of the GOES satellite that sees LOCATION, or nil."
+  (let ((longitude (cadr location)))
+    (cond ((> longitude 0) nil)
+          ((< longitude -105) "GOES-West_ABI_GeoColor")
+          (t "GOES-East_ABI_GeoColor"))))
+
+(defun my-weather--fetch-picture (frame layer time tries callback errback)
+  "Pass CALLBACK the newest GIBS picture of LAYER in FRAME, and its time.
+Start at TIME and step back ten minutes, up to TRIES times."
+  (my-weather--get
+   (my-weather--wms-url
+    frame "image/jpeg"
+    (concat layer (format-time-string "&TIME=%FT%H:%M:00Z" time t)))
+   (lambda (picture)
+     (pcase-let ((`(,_ ,width ,height) frame))
+       ;; A frame still being processed comes back black, and tiny.
+       (cond ((> (length picture) (/ (* width height) 100))
+              (funcall callback picture time))
+             ((> tries 1)
+              (my-weather--fetch-picture frame layer (time-subtract time 600)
+                                         (1- tries) callback errback))
+             (t (funcall errback "no recent satellite image")))))
+   errback t))
+
+(defun my-weather--satellite-image (frame picture coast borders)
+  "Return the satellite PICTURE of FRAME under COAST and BORDERS outlines."
+  (pcase-let* ((`(,_ ,width ,height) frame)
+               (svg (svg-create width height)))
+    (my-weather--embed svg picture 'jpeg width height)
+    (my-weather--embed svg coast 'png width height)
+    (my-weather--draw-borders svg frame borders)
+    (svg-circle svg (/ width 2) (/ height 2) 6
+                :fill "red" :stroke "white" :stroke-width 2)
+    (svg-image svg :scale 1)))
+
+(defun my-weather--fetch-satellite (location timezone callback errback)
+  "Pass CALLBACK (TIME IMAGE) of the latest satellite view around LOCATION.
+TIMEZONE is the location's.  ERRBACK is as for `my-weather--get'."
+  (let ((layer (my-weather--satellite-layer location))
+        (frame (my-weather--frame location 10))
+        (day (lambda (offset)
+               (format-time-string "%F" (time-add nil (* offset 86400)) t))))
+    (if (not layer)
+        (funcall errback "no GOES coverage for this station")
+      (my-weather--get
+       (format "https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/1.0.0/%s/default/1km/all/%s--%s.xml"
+               layer (funcall day -1) (funcall day 1))
+       (lambda (domains)
+         (my-weather--fetch-picture
+          frame layer (date-to-time (my-weather--latest-frame domains)) 7
+          (lambda (picture time)
+            (my-weather--get-all
+             (list (my-weather--wms-url frame "image/png"
+                                        "Coastlines_15m&TRANSPARENT=TRUE")
+                   (my-weather--borders-url frame))
+             (pcase-lambda (`(,coast ,borders))
+               (funcall callback
+                        (list (format-time-string "%H:%M" time timezone)
+                              (my-weather--satellite-image
+                               frame picture coast borders))))
+             errback))
+          errback))
+       errback))))
+
+(defun my-weather--insert-map (title map)
+  "Insert TITLE and MAP, a value like that of `my-weather--air-map'."
+  (pcase map
+    ('nil (insert "\n" title ": loading...\n"))
+    ((and (pred stringp) text) (insert "\n" title ": " text "\n"))
+    (`(,time ,image)
+     (insert (format "\n%s, %s\n" title time))
+     (insert-image (append image (list :max-width (window-body-width nil t))))
+     (insert "\n"))))
+
+(defun my-weather--maps-p ()
+  (and (display-graphic-p) (image-type-available-p 'svg)))
+
 (defun my-weather--insert-forecast ()
   (insert "Today's forecast (National Weather Service)\n")
   (pcase my-weather--forecast
@@ -825,12 +1123,18 @@ LABEL and LEVELS are as for `my-weather--chart'."
                       ('humidity "relative humidity (%)")
                       ('pressure (format "sea-level pressure (%s)"
                                          (if (eq my-weather-units 'metric) "hPa" "inHg")))
+                      ('air "air quality (US AQI, Open-Meteo model estimate)")
                       (_ (format "rainfall (%s)" (my-weather--unit))))))
     (cond
      ((eq my-weather--mode 'current)
       (my-weather--insert-observation)
       (insert "\n")
       (my-weather--insert-forecast)
+      (when (my-weather--maps-p)
+        (my-weather--insert-map "Satellite (NOAA GOES via NASA GIBS)"
+                                my-weather--satellite)
+        (my-weather--insert-map "US air quality index (Open-Meteo model)"
+                                my-weather--air-map))
       (goto-char (point-min)))
      ((eq my-weather--view 'table)
           (my-weather--insert-table)
@@ -885,6 +1189,11 @@ LABEL and LEVELS are as for `my-weather--chart'."
   (interactive)
   (my-weather--set-mode 'pressure))
 
+(defun my-weather-show-air ()
+  "Show the US air quality index."
+  (interactive)
+  (my-weather--set-mode 'air))
+
 (defun my-weather-toggle-view ()
   "Switch between the table and the graph."
   (interactive)
@@ -916,14 +1225,15 @@ LABEL and LEVELS are as for `my-weather--chart'."
     ("s" "Sun" my-weather-show-sun :transient t)
     ("t" "Temperature" my-weather-show-temperature :transient t)
     ("h" "Humidity" my-weather-show-humidity :transient t)
-    ("b" "Barometer" my-weather-show-pressure :transient t)]
+    ("b" "Barometer" my-weather-show-pressure :transient t)
+    ("a" "Air quality" my-weather-show-air :transient t)]
    ["Show"
     ("v" (lambda () (if (eq my-weather--view 'table) "Graph" "Table"))
      my-weather-toggle-view :transient t
      :if-not (lambda () (eq my-weather--mode 'current)))
     ("u" (lambda () (if (eq my-weather-units 'metric) "Imperial units" "Metric units"))
      my-weather-toggle-units :transient t
-     :if-not (lambda () (memq my-weather--mode '(sun humidity))))]
+     :if-not (lambda () (memq my-weather--mode '(sun humidity air))))]
    ["Data"
     ("d" "Range" my-weather-set-range)
     ("l" "Station" my-weather-set-station)
@@ -940,6 +1250,7 @@ LABEL and LEVELS are as for `my-weather--chart'."
                  ("t" my-weather-show-temperature)
                  ("h" my-weather-show-humidity)
                  ("b" my-weather-show-pressure)
+                 ("a" my-weather-show-air)
                  ("v" my-weather-toggle-view)
                  ("u" my-weather-toggle-units)
                  ("d" my-weather-set-range)
@@ -961,6 +1272,8 @@ LABEL and LEVELS are as for `my-weather--chart'."
      :style radio :selected (eq my-weather--mode 'humidity)]
     ["Barometric Pressure" my-weather-show-pressure
      :style radio :selected (eq my-weather--mode 'pressure)]
+    ["Air Quality" my-weather-show-air
+     :style radio :selected (eq my-weather--mode 'air)]
     "---"
     ["Graph View" my-weather-toggle-view
      :style toggle :selected (eq my-weather--view 'graph)]
@@ -1066,10 +1379,17 @@ An error string does not replace data already there."
            (my-weather--complain value)
          (set variable value)
          (when (eq my-weather--mode 'current)
-           (my-weather--render)))))))
+           ;; Replies arrive one by one; don't scroll back to the top.
+           (let ((shown (eq (window-buffer) (current-buffer)))
+                 (at (point))
+                 (start (window-start)))
+             (my-weather--render)
+             (when shown
+               (goto-char at)
+               (set-window-start nil start t)))))))))
 
 (defun my-weather--fetch-current ()
-  "Fetch the latest observation and today's forecast for this buffer."
+  "Fetch the latest observation, forecast and maps for this buffer."
   (when my-weather--location
     (let* ((buffer (current-buffer))
            (request my-weather--request)
@@ -1106,7 +1426,18 @@ An error string does not replace data already there."
                                        periods)
                            (seq-take periods 1)))))
           forecast))
-       forecast))))
+       forecast)
+      (when (my-weather--maps-p)
+        (let ((satellite (lambda (value)
+                           (my-weather--receive
+                            buffer request station 'my-weather--satellite value)))
+              (air (lambda (value)
+                     (my-weather--receive
+                      buffer request station 'my-weather--air-map value))))
+          (my-weather--fetch-satellite
+           my-weather--location timezone satellite satellite)
+          (my-weather--fetch-air-map
+           my-weather--location timezone air air))))))
 
 (defun my-weather--load (station timezone days)
   "Show DAYS days of weather at STATION in TIMEZONE once fetched.
@@ -1131,32 +1462,49 @@ Data already shown stays if the fetch fails."
       (my-weather--fetch
        station timezone days
        (lambda (name entries location)
-         (let ((show (lambda (sun)
-                       (my-weather--update
-                        buffer request
-                        (lambda ()
-                          (setq my-weather-station station
-                                my-weather-timezone timezone
-                                my-weather--name name
-                                my-weather--days entries
-                                my-weather--location location
-                                my-weather--observation nil
-                                my-weather--forecast nil
-                                my-weather--sun sun
-                                my-weather--selected (1- (length entries)))
-                          (my-weather--render)
-                          (when (eq my-weather--mode 'current)
-                            (my-weather--fetch-current))
-                          ;; Leave any error reported meanwhile on screen.
-                          (when (string-prefix-p "Fetching weather"
-                                                 (or (current-message) ""))
-                            (message nil)))))))
+         (let* ((first (car (car entries)))
+                (last (car (car (last entries))))
+                (show (lambda (sun air)
+                        (my-weather--update
+                         buffer request
+                         (lambda ()
+                           (setq my-weather-station station
+                                 my-weather-timezone timezone
+                                 my-weather--name name
+                                 my-weather--days
+                                 (mapcar (lambda (entry)
+                                           (append entry
+                                                   (list (gethash (car entry) air))))
+                                         entries)
+                                 my-weather--location location
+                                 my-weather--observation nil
+                                 my-weather--forecast nil
+                                 my-weather--satellite nil
+                                 my-weather--air-map nil
+                                 my-weather--sun sun
+                                 my-weather--selected (1- (length entries)))
+                           (my-weather--render)
+                           (when (eq my-weather--mode 'current)
+                             (my-weather--fetch-current))
+                           ;; Leave any error reported meanwhile on screen.
+                           (when (string-prefix-p "Fetching weather"
+                                                  (or (current-message) ""))
+                             (message nil))))))
+                (with-air
+                 (lambda (sun)
+                   (my-weather--fetch-air
+                    location timezone first last
+                    (lambda (air) (funcall show sun air))
+                    ;; The other modes still work without the air data.
+                    (lambda (text)
+                      (funcall show sun (make-hash-table))
+                      (my-weather--complain (concat "no air data: " text)))))))
            (my-weather--fetch-sun
-            location timezone (car (car entries)) (car (car (last entries)))
-            show
+            location timezone first last
+            with-air
             ;; The other modes still work without the sun data.
             (lambda (text)
-              (funcall show (make-list (length entries) nil))
+              (funcall with-air (make-list (length entries) nil))
               (my-weather--complain (concat "no sun data: " text))))))
        fail))))
 
@@ -1166,8 +1514,10 @@ Daily rainfall totals, temperatures and 1991-2020 averages come from
 NOAA's ACIS service; T means a trace amount.  Days it lacks, such as
 today, are filled from hourly airport reports, which also give humidity
 and sea-level pressure.  The current mode shows the latest observation and
-today's National Weather Service forecast.  The sun mode shows
-sunrise, sunset, daylight and Open-Meteo's modeled hours of sunshine."
+today's National Weather Service forecast, plus satellite and air quality
+maps in graphical Emacs.  The sun mode shows
+sunrise, sunset, daylight and Open-Meteo's modeled hours of sunshine.
+The air mode shows Open-Meteo's modeled US air quality index."
   (interactive)
   (my-weather--fetch-stations)
   (my-weather--load my-weather-station my-weather-timezone my-weather-days))
