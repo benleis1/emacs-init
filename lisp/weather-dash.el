@@ -1,4 +1,4 @@
-;;; weather.el --- Weather dashboard  -*- lexical-binding: t; -*-
+;;; weather-dash.el --- Weather dashboard  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -143,9 +143,9 @@ INCHES may be `trace'.  TIME is that of the latest report."
   :type '(choice (const imperial) (const metric))
   :group 'applications)
 
-(defface my-weather-bar
-  '((t :foreground "dodger blue"))
-  "Bars in the rainfall graph."
+(defcustom my-weather-rain-colors '("#1e3a8a" . "#93c5fd")
+  "Gradient of the rainfall graph's bars, as (BOTTOM . TOP) colors."
+  :type '(cons color color)
   :group 'applications)
 
 (defface my-weather-sun
@@ -153,9 +153,17 @@ INCHES may be `trace'.  TIME is that of the latest report."
   "Sunshine bars in the sun graph."
   :group 'applications)
 
-(defface my-weather-temperature
-  '((t :foreground "tomato"))
-  "Range bars in the temperature graph."
+(defcustom my-weather-temperature-colors
+  '((15 . "#ffffff")
+    (32 . "#3b82f6")
+    (50 . "#22c55e")
+    (62 . "#facc15")
+    (74 . "#f97316")
+    (88 . "#ef4444")
+    (102 . "#a855f7"))
+  "Gradient of the temperature graph's bars, coldest first.
+Each element is (FAHRENHEIT . COLOR)."
+  :type '(alist :key-type number :value-type color)
   :group 'applications)
 
 (defface my-weather-normal
@@ -169,9 +177,13 @@ INCHES may be `trace'.  TIME is that of the latest report."
   "Range bars in the humidity graph."
   :group 'applications)
 
-(defface my-weather-pressure
-  '((t :foreground "medium purple"))
-  "Range bars in the pressure graph."
+(defcustom my-weather-pressure-colors
+  '((995 . "#4338ca")
+    (1013 . "#9370db")
+    (1030 . "#f472b6"))
+  "Gradient of the pressure graph's bars, lowest first.
+Each element is (HPA . COLOR)."
+  :type '(alist :key-type number :value-type color)
   :group 'applications)
 
 (defface my-weather-daylight
@@ -390,15 +402,23 @@ FORMATTER formats each of the mean, maximum and minimum."
       ('pressure (my-weather--stats-row day 6 #'my-weather--pressure index))
       (_ (my-weather--day-row day index)))))
 
-(defun my-weather--insert-grid (rows)
+(defun my-weather--insert-grid (rows &optional graph)
   "Insert a grid of ROWS under the current mode's header.
 Each row is (CELLS NOTE INDEX TOTAL); NOTE goes to the right of the grid.
-TOTAL is non-nil for a row to shade."
-  (let* ((header (pcase my-weather--mode
-                   ('sun '("Date" "Sunrise" "Sunset" "Daylight" "Sunshine"))
-                   ('temperature '("Date" "Max" "Avg max" "Min" "Avg min"))
-                   ((or 'humidity 'pressure) '("Date" "Mean" "Max" "Min"))
-                   (_ '("Date" "Rain" "Average"))))
+TOTAL is non-nil for a row to shade.  GRAPH drops the sun times."
+  (let* ((trim (lambda (cells)
+                 (if (and graph (eq my-weather--mode 'sun))
+                     (cons (car cells) (nthcdr 3 cells))
+                   cells)))
+         (header (funcall
+                  trim
+                  (pcase my-weather--mode
+                    ('sun '("Date" "Sunrise" "Sunset" "Daylight" "Sunshine"))
+                    ('temperature '("Date" "Max" "Avg max" "Min" "Avg min"))
+                    ((or 'humidity 'pressure) '("Date" "Mean" "Max" "Min"))
+                    (_ '("Date" "Rain" "Average")))))
+         (rows (mapcar (lambda (row) (cons (funcall trim (car row)) (cdr row)))
+                       rows))
          (widths (cons 14 (mapcar (lambda (title) (max 7 (length title))) (cdr header))))
          (formats (cons " %-14s " (mapcar (lambda (width) (format " %%%ds " width))
                                           (cdr widths)))))
@@ -478,10 +498,29 @@ TOTAL is non-nil for a row to shade."
 (defun my-weather--window-size (window)
   (cons (window-body-width window t) (window-body-height window t)))
 
+(defun my-weather--gradient (svg id stops y)
+  "Add to SVG the vertical gradient ID through STOPS, placed by function Y.
+STOPS lists (VALUE . COLOR) by ascending VALUE."
+  (let ((first (car (car stops)))
+        (last (car (car (last stops)))))
+    (dom-append-child
+     svg
+     (apply #'dom-node 'linearGradient
+            `((id . ,id) (gradientUnits . "userSpaceOnUse")
+              (x1 . 0) (x2 . 0)
+              (y1 . ,(funcall y first)) (y2 . ,(funcall y last)))
+            (mapcar (lambda (stop)
+                      (dom-node 'stop
+                                `((offset . ,(/ (- (car stop) first)
+                                                (float (- last first))))
+                                  (stop-color . ,(cdr stop)))))
+                    stops)))))
+
 (defun my-weather--chart (size low high label bars face &optional backgrounds levels)
   "Return an SVG of SIZE (WIDTH . HEIGHT) pixels with one bar per day.
 BARS lists a (BOTTOM . TOP) or nil for each day, drawn in FACE on an axis
-from LOW to HIGH, whose values LABEL formats.  BACKGROUNDS are dimmer bars
+from LOW to HIGH, whose values LABEL formats.  FACE may instead be a list
+of gradient stops for `my-weather--gradient'.  BACKGROUNDS are dimmer bars
 behind them, and LEVELS lists for each day values to draw lines at."
   (let* ((width (car size))
          (height (cdr size))
@@ -517,7 +556,11 @@ behind them, and LEVELS lists for each day values to draw lines at."
          (funcall text string (- left (/ char 2)) (+ at (* 0.35 font-size)) "end")))
      labels)
     (seq-do-indexed (lambda (range n) (funcall bar range n dim)) backgrounds)
-    (seq-do-indexed (lambda (range n) (funcall bar range n (my-weather--color face))) bars)
+    (let ((fill (if (consp face)
+                    (progn (my-weather--gradient svg "bars" face y)
+                           "url(#bars)")
+                  (my-weather--color face))))
+      (seq-do-indexed (lambda (range n) (funcall bar range n fill)) bars))
     (seq-do-indexed
      (lambda (values n)
        (dolist (value values)
@@ -576,7 +619,9 @@ LABEL and LEVELS are as for `my-weather--chart'."
      (my-weather--range-chart
       size (my-weather--ranges 4 2 0 #'my-weather--degrees)
       (lambda (value) (format "%.0f" value))
-      'my-weather-temperature
+      (mapcar (pcase-lambda (`(,degrees . ,color))
+                (cons (my-weather--degrees degrees) color))
+              my-weather-temperature-colors)
       (mapcar (lambda (day)
                 (pcase-let ((`(,_ ,avgmax ,_ ,avgmin) (nth 4 day)))
                   (mapcar #'my-weather--degrees
@@ -590,7 +635,9 @@ LABEL and LEVELS are as for `my-weather--chart'."
      (my-weather--range-chart
       size (my-weather--ranges 6 2 1 #'my-weather--pressure-value)
       (lambda (value) (format (if (eq my-weather-units 'metric) "%.0f" "%.2f") value))
-      'my-weather-pressure))
+      (mapcar (pcase-lambda (`(,hpa . ,color))
+                (cons (my-weather--pressure-value hpa) color))
+              my-weather-pressure-colors)))
     (_
      (let* ((sun (eq my-weather--mode 'sun))
             (hours (lambda (field)
@@ -600,14 +647,18 @@ LABEL and LEVELS are as for `my-weather--chart'."
                         (funcall hours 3)
                       (mapcar #'my-weather--inches my-weather--days)))
             (daylight (and sun (funcall hours 2)))
-            (from-zero (lambda (value) (and (> value 0) (cons 0 value)))))
+            (from-zero (lambda (value) (and (> value 0) (cons 0 value))))
+           (high (apply #'max 0.01 (append values daylight))))
        (my-weather--chart
-        size 0 (apply #'max 0.01 (append values daylight))
+        size 0 high
         (if sun
             (lambda (value) (format "%.1f" value))
           #'my-weather--number)
         (mapcar from-zero values)
-        (if sun 'my-weather-sun 'my-weather-bar)
+        (if sun
+            'my-weather-sun
+          (list (cons 0 (car my-weather-rain-colors))
+                (cons high (cdr my-weather-rain-colors))))
         (mapcar from-zero daylight))))))
 
 (defun my-weather--insert-graph ()
@@ -617,7 +668,7 @@ LABEL and LEVELS are as for `my-weather--chart'."
     (let ((window (or (get-buffer-window nil t) (selected-window)))
           (start (point)))
       (insert "\n\n")
-      (my-weather--insert-grid (list (my-weather--total)))
+      (my-weather--insert-grid (list (my-weather--total)) t)
       (setq my-weather--chart-size (my-weather--window-size window))
       (let* ((line (window-default-line-height window))
              ;; One spare line keeps the window from scrolling.
@@ -929,7 +980,7 @@ LABEL and LEVELS are as for `my-weather--chart'."
                                   (my-weather--shown-days)))))
 
 ;; Set by `define-derived-mode' below.
-(declare-function my-weather-mode "weather")
+(declare-function my-weather-mode "weather-dash")
 
 (defun my-weather--entry (row reports humidity pressure)
   "Return the day entry for ACIS ROW, filling gaps from hourly REPORTS.
@@ -1178,5 +1229,5 @@ sunrise, sunset, daylight and Open-Meteo's modeled hours of sunshine."
                      (user-error "No station chosen"))))
       (my-weather--load code timezone (my-weather--shown-days)))))
 
-(provide 'weather)
-;;; weather.el ends here
+(provide 'weather-dash)
+;;; weather-dash.el ends here

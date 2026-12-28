@@ -4339,7 +4339,7 @@ editable field."
     (apply #'call-process "figlet" nil (current-buffer) nil args)))
 
 ;;; weather dashboard
-(use-package weather
+(use-package weather-dash
   :ensure nil
   :commands my-weather
   :init

@@ -1,7 +1,7 @@
 ;; -*- lexical-binding: t; -*-
 (require 'ert)
 (require 'cl-lib)
-(require 'weather)
+(require 'weather-dash)
 
 (defconst my-weather-tests--reports
   "station,valid,p01i,tmpf,relh,mslp
