@@ -12,8 +12,9 @@
 ;; Author: Benjamin Leis
 
 ;;; Commentary:
-;; A performance conscious, mouse-friendly Emacs configuration with structured navigation, modern
-;; completion and integrated development tools.
+
+;; I use Emacs for development, knowledge management and blogging. This configuration pushes the
+;; boundaries of UX and workflow scripting with modern versions of Emacs.
 
 ;; ![sample screen](./images/sample-screen.png)
 ;;> basic UX
@@ -161,6 +162,7 @@
 ;; │   ├── dape-java.el
 ;; │   ├── config-diagnostics.el
 ;; │   ├── speedbar-config.el
+;; │   ├── weather-dash.el
 ;; │   └── local.el              (optional, yours, not in the repo)
 ;; └── tests/                    (ERT tests, not installed)
 ;; ```
@@ -174,6 +176,7 @@
 ;;   * `menu-config.el` - menu bar reorganization (Help, Edit and Text menus) adapted from anju.
 ;;   * `dape-java.el` - Java debugging and JUnit test support on top of dape and jdtls.
 ;;   * `config-diagnostics.el` - `my-config-diagnostics`, which also runs standalone from install.sh.
+;;   * `weather-dash.el` - a currently under development weather dashboard.
 ;;   * `*-theme.el` - hand written themes such as `modus-vivendi-matrix`.
 ;; * `elpaca.lock` - pinned package versions (see below).
 ;;

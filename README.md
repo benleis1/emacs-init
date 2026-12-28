@@ -1,4 +1,4 @@
-# init.el 
+# init.el --- Emacs configuration
 ```
  oooooooooooo
  `888'     `8
@@ -12,8 +12,9 @@
 Author: Benjamin Leis
 
 # Commentary:
-A performance conscious, mouse-friendly Emacs configuration with structured navigation, modern
-completion and integrated development tools.
+
+I use Emacs for development, knowledge management and blogging. This configuration pushes the
+boundaries of UX and workflow scripting with modern versions of Emacs.
 
 ![sample screen](./images/sample-screen.png)
 > basic UX
@@ -153,15 +154,17 @@ emacs-root/
 ├── init.el
 ├── elpaca.lock
 ├── install.sh
-└── lisp/
-    ├── macos.el
-    ├── linux.el
-    ├── modeline.el
-    ├── menu-config.el
-    ├── dape-java.el
-    ├── config-diagnostics.el
-    ├── speedbar-config.el
-    └── local.el              (optional, yours, not in the repo)
+├── lisp/
+│   ├── macos.el
+│   ├── linux.el
+│   ├── modeline.el
+│   ├── menu-config.el
+│   ├── dape-java.el
+│   ├── config-diagnostics.el
+│   ├── speedbar-config.el
+│   ├── weather-dash.el
+│   └── local.el              (optional, yours, not in the repo)
+└── tests/                    (ERT tests, not installed)
 ```
 
 * `early-init.el` - runs before the GUI and package system start: startup fonts, GC and frame
@@ -173,6 +176,7 @@ settings.
   * `menu-config.el` - menu bar reorganization (Help, Edit and Text menus) adapted from anju.
   * `dape-java.el` - Java debugging and JUnit test support on top of dape and jdtls.
   * `config-diagnostics.el` - `my-config-diagnostics`, which also runs standalone from install.sh.
+  * `weather-dash.el` - a currently under development weather dashboard.
   * `*-theme.el` - hand written themes such as `modus-vivendi-matrix`.
 * `elpaca.lock` - pinned package versions (see below).
 
@@ -277,7 +281,7 @@ Further writeups live in the docs directory:
 <!-- markdown-toc start - Don't edit this section. Run M-x markdown-toc-refresh-toc -->
 **Table of Contents**
 
-- [init.el ](#initel)
+- [init.el --- Emacs configuration](#initel-----emacs-configuration)
 - [Commentary:](#commentary)
   - [Quick Start](#quick-start)
   - [Philosophy](#philosophy)
@@ -401,6 +405,9 @@ Further writeups live in the docs directory:
     - [my-flymake--princ-backend](#my-flymake--princ-backend)
     - [my-flymake-diagnostics](#my-flymake-diagnostics)
   - [elisp](#elisp)
+    - [my-flymake-enable-elisp](#my-flymake-enable-elisp)
+  - [sh-mode](#sh-mode)
+    - [my-sh-keyword-capf](#my-sh-keyword-capf)
 - [SQL](#sql)
 - [ilist-plus](#ilist-plus)
   - [my-desktop-mark-secondary-frame](#my-desktop-mark-secondary-frame)
@@ -431,6 +438,7 @@ Further writeups live in the docs directory:
   - [my-figlet-fonts](#my-figlet-fonts)
 - [Figlet](#figlet)
   - [my-figlet-insert](#my-figlet-insert)
+- [weather dashboard](#weather-dashboard)
 - [Local.el loading](#localel-loading)
 - [GC tuning](#gc-tuning)
 - [init.el ends here](#initel-ends-here)
@@ -693,17 +701,32 @@ Disable all previously loaded themes before loading another one.
                     (list (my-theme-margin-color theme)))))
 ```
 
-Themes living next to this file are mine; skip the "Loading a theme can run
-Lisp code" prompt, whose per-edit hash check otherwise fires after every tweak.
+Themes in `user-emacs-directory'/lisp are mine; skip the "Loading a theme can run Lisp code"
+prompt, whose per-edit hash check otherwise fires after every tweak.
 ```
-(defconst my-local-theme-dir
-  (expand-file-name "lisp" (file-name-directory (file-truename (or load-file-name buffer-file-name)))))
+(defconst my-local-theme-dir (expand-file-name "lisp" user-emacs-directory))
 
 (advice-add 'load-theme :filter-args
             (lambda (args)
               (if (file-exists-p (expand-file-name (format "%s-theme.el" (car args)) my-local-theme-dir))
                   (list (car args) t (nth 2 args))
                 args)))
+```
+
+The untrusted-theme prompt leaves the theme's temp buffer dead, so
+`load-theme' would `eval-buffer' an unrelated buffer.  Re-create it.
+```
+(advice-add 'custom-theme-load-confirm :around
+            (lambda (orig hash)
+              (let ((buf (current-buffer))
+                    (text (buffer-string))
+                    (lexical lexical-binding))
+                (prog1 (funcall orig hash)
+                  (unless (buffer-live-p buf)
+                    (set-buffer (get-buffer-create " *custom-theme-restore*"))
+                    (erase-buffer)
+                    (insert text)
+                    (setq lexical-binding lexical))))))
 ```
 
 Once the theme has loaded its real `:background-mode' is known. If the
@@ -833,6 +856,9 @@ Specific folio theme overrides
 	(fg-paren-match red)
 	(bg-paren-match bg-red-intense)
 
+	;; highlight
+	(bg-completion yellow-soft)
+
 	;; Current set of coding keyword color selections.
 	(keyword green-warmer)
 	(type unspecified)
@@ -915,7 +941,7 @@ Add the font changes onto the enable theme hook
             ;; Additional color overrides modus doesn't control by default
 	    (if (facep 'tab-line-tab-inactive)
 		(set-face-attribute 'tab-line-tab-inactive nil :foreground
-				    (modus-themes-get-color-value 'fg-dim t)))
+				    (modus-themes-get-color-value 'fg-alt t)))
 
 	    (if (facep 'my-hl-imenu-face)
 		(set-face-attribute 'my-hl-imenu-face nil :foreground
@@ -929,12 +955,12 @@ Add the font changes onto the enable theme hook
 Currently folio is my main theme.
 ```
 (use-package folio-theme
-  :ensure (:host github :repo "kn66/folio-theme.el")
+  :vc (:url "https://github.com/kn66/folio-theme.el")
   :config
   (load-theme 'folio t))
 
 (use-package nano-like-modus-theme
-  :ensure (:host github :repo "benleis1/nano-like-modus-theme"))
+  :vc (:url "https://github.com/benleis1/nano-like-modus-theme"))
 
 (defvar my-alpha-frame-params nil
   "Frame parameters enabling transparency/blur; set by macos.el / linux.el.")
@@ -1040,9 +1066,10 @@ testing on-demand scroll bar
 Use the normal right click brings up a context menu
 Add a faint window divider
 ```
+(declare-function mouse-shift-adjust-mode "mouse")
 (when (display-graphic-p)
   (use-package on-demand-scroll-bar
-    :ensure (:host github :repo "florommel/on-demand-scroll-bar")
+    :vc (:url "https://github.com/florommel/on-demand-scroll-bar")
     :config
     ;; Folded ilist entries are invisible overlays, so window-end falls short of point-max
     ;; and the package wrongly shows the bar when the window is fitted to the content.
@@ -1083,13 +1110,18 @@ Add a faint window divider
 ```
 don't allow overscrolling.
 
-## my-pixel-scroll-setup
->Enable pixel scrolling and its keybindings once a graphical FRAME exists.
-
 Smooth pixel-based scrolling so tall images in markdown don't make
 page up/down jump.
 Nothing is activated or bound until a graphical frame exists, so this also
 works for daemons and terminal-first sessions.
+```
+(declare-function pixel-scroll-interpolate-down "pixel-scroll")
+(declare-function pixel-scroll-interpolate-up "pixel-scroll")
+```
+
+## my-pixel-scroll-setup
+
+>Enable pixel scrolling and its keybindings once a graphical FRAME exists.
 ```
 (defun my-pixel-scroll-setup (&optional frame)
   "Enable pixel scrolling and its keybindings once a graphical FRAME exists."
@@ -1313,13 +1345,15 @@ Brief pulse/highlight for various motions
 ```
 (use-package pulsar
   :ensure t
+  ;; Loaded at the first idle moment instead of at startup; saves ~7 ms.
+  :defer 1
   :init
   ;; Alias resolution walks the whole obarray each time `pulsar-mode' turns on in a buffer, which
-  ;; is costly at startup. Do it once after init instead.
+  ;; is costly. Do it once, before the global mode is enabled below.
   (setq pulsar-resolve-pulse-function-aliases nil)
-  (add-hook 'elpaca-after-init-hook #'pulsar-resolve-function-aliases)
-  (pulsar-global-mode 1)
   :config
+  (pulsar-resolve-function-aliases)
+  (pulsar-global-mode 1)
   (setq pulsar-delay .1)
   (setq pulsar-iterations 15)
   (setq pulsar-face 'pulsar-cyan)
@@ -1449,6 +1483,10 @@ fully activated first.
 (my-profile-mark "elpaca-wait 2 (everything up to modeline)")
 (elpaca-wait)
 (my-profile-mark "modeline (after elpaca-wait 2)")
+```
+The modeline renders `appt-mode-string' before appt is loaded (appt loads at idle, see below).
+```
+(defvar appt-mode-string nil)
 (load "modeline")
 (my-modeline-mode 1)
 ```
@@ -1457,7 +1495,7 @@ Load all of my custom tab-line config.
 ```
 (use-package tab-plus
   ;; For local testing
-  ;;  :load-path "~/dev/tab-plus/"
+  ;; :load-path "~/dev/tab-plus/"
   :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
   :config
   (tab-plus-mode 1)
@@ -1487,15 +1525,6 @@ Control + a number key which are closer than the function keys and not in use.
 (global-set-key (kbd "s-]") 'tab-plus-next-view)
 (global-set-key (kbd "s-[") 'tab-plus-prev-view)
 (global-set-key (kbd "C-c g") 'tab-plus-select-group)
-(defun my-ghostel-dwim (&optional arg)
-  "Open or reuse the current project's ghostel, else the global `ghostel'.
-ARG is passed through to either command."
-  (interactive "P")
-  (if (project-current nil)
-      (ghostel-project arg)
-    (ghostel arg)))
-
-(global-set-key (kbd "C-c t") 'my-ghostel-dwim)
 ```
 
 I hit cmd-x too often expecting M-x which is dangerous so just bind it to that
@@ -1644,6 +1673,7 @@ So opening a buffer doesn't block on starting Aspell."
 Enable which key
 ```
 (which-key-mode)
+(setopt which-key-idle-delay 2.0)
 
 (my-profile-mark "diff-hl")
 ```
@@ -1773,6 +1803,17 @@ HUNK-ONLY actions are greyed out unless the line is part of a diff-hl hunk.")
     (when-let* ((pos (my-line-number-click-pos click)))
       (my-diff-hl-add-menu-actions menu pos)))
   menu)
+```
+
+The stock `bookmark-mark' bitmap is only 8 rows tall; use a 16-row ribbon.
+```
+(define-fringe-bitmap 'my-bookmark-mark
+  [#x7e #x7e #x7e #x7e #x7e #x7e #x7e #x7e
+	#x7e #x7e #x7e #x7e #x7e #x66 #x66 #x42]
+  16 8 'center)
+(setopt bookmark-fringe-mark 'my-bookmark-mark)
+(custom-set-faces
+ '(bookmark-face ((t :foreground "red3" :distant-foreground "red3"))))
 
 (my-profile-mark "markdown mode")
 ```
@@ -2045,6 +2086,8 @@ Set warning time in minutes before the event
 ```
 (use-package appt
   :ensure nil
+  ;; Loading appt pulls in calendar and diary-lib (~20 ms); nothing needs it before the first idle moment.
+  :defer 1
   :config
   (setq appt-message-warning-time 10)
 
@@ -2360,6 +2403,9 @@ I use an alarm-clock glyph and countdown or a lingering \"Due\" glyph
 
 (advice-add 'appt-check :after #'my-appt-mode-line-update)
 
+(setopt calendar-latitude 47.6            ; Seattle, Washington
+	calendar-longitude -122.3)
+
 (my-profile-mark "org-mode")
 ```
 # org-mode
@@ -2666,7 +2712,7 @@ I'm using org-pretty-table rather than org-modern's support for now
 because it works better
 ```
 (use-package org-pretty-table
-  :ensure (:host github :repo "Fuco1/org-pretty-table")
+  :vc (:url "https://github.com/Fuco1/org-pretty-table")
   :config
   :hook (org-mode . org-pretty-table-mode)
   )
@@ -2675,7 +2721,7 @@ because it works better
 SVG calendar view
 ```
 (use-package org-timegrid
-  :ensure (:host github :repo "Gleek/org-timegrid")
+  :vc (:url "https://github.com/Gleek/org-timegrid")
   :commands (org-timegrid-week)
   ;; Add the daily strip at the top of agendas. Deferred to `org-agenda'
   ;; loading (not `:init', which would run at startup) so that enabling the
@@ -2749,6 +2795,9 @@ export PROMPT_COMMAND=interal-set-window-title
 (use-package ghostel
   :ensure t
   :defer t
+  ;; my-ghostel-dwim is defined in :config below, so :bind makes it an autoload
+  ;; that loads ghostel on first use instead of a void/non-command symbol.
+  :bind (("C-c t" . my-ghostel-dwim))
   :config
   ;; OSC 9 / OSC 777 notifications (e.g. Claude Code waiting on you) flag the
   ;; buffer as needing input until the next keystroke or command.
@@ -2904,7 +2953,75 @@ Either way the file path or URI is also added to the kill ring."
   ;; add onto project-switch
   (setq project-switch-commands  (cl-remove 'project-eshell  project-switch-commands :key #'car))
 
-  (add-to-list 'project-switch-commands '(ghostel-project "Ghostel" ?t) t)
+  (defun my-ghostel-project (&optional arg)
+    "Run `ghostel-project' with ARG, titling the shell if it was newly started.
+The title is the project root's directory name."
+    (let* ((root (project-root (project-current t)))
+           (existing (get-buffer (ghostel--project-buffer-name root)))
+           (buf (ghostel-project arg)))
+      (when (and (not existing) (buffer-live-p buf))
+        (with-current-buffer buf
+          (my-ghostel-set-title
+           (file-name-nondirectory (directory-file-name root)))))
+      buf))
+
+  (defun my-ghostel-project-switch ()
+    "Start or visit the project's ghostel and show the Project tab filter.
+A newly created shell gets the project root as its tab title."
+    (interactive)
+    (my-ghostel-project current-prefix-arg)
+    (when (fboundp 'tab-plus-select-group)
+      (tab-plus-select-group "Project")))
+
+  (add-to-list 'project-switch-commands '(my-ghostel-project-switch "Ghostel" ?t) t)
+
+  (defun my-ghostel-dwim (&optional arg)
+    "Open or reuse the current project's ghostel, else the global `ghostel'.
+From the project's primary terminal, switch to its secondary one if any.
+ARG is passed through to either command."
+    (interactive "P")
+    (let* ((root (tab-plus-buffer-project-root (current-buffer)))
+           ;; Reuse any terminal tab-plus assigns to this project, including ones
+           ;; pinned to it or created via plain `ghostel' (whose identity
+           ;; `ghostel-project' would not match).
+           (terms (and root (not arg) (my-ghostel--project-terminals root)))
+           (existing (if (and (eq (current-buffer) (car terms)) (cdr terms))
+                         (cadr terms)
+                       (car terms))))
+      (cond (existing (pop-to-buffer existing
+                                     (append display-buffer--same-window-action
+                                             '((category . comint)))))
+            ((project-current nil) (my-ghostel-project arg))
+            (t (ghostel arg)))))
+
+  (defun my-ghostel--project-terminals (root)
+    "Return live ghostel buffers whose tab-plus project root is ROOT."
+    (seq-filter (lambda (b)
+                  (and (buffer-local-value 'ghostel--term b)
+                       (equal (tab-plus-buffer-project-root b) root)))
+                (ghostel--all-buffers)))
+
+  (defun my-ghostel-other ()
+    "Switch to a secondary ghostel in the current project, creating it if needed.
+The primary terminal (the one `my-ghostel-dwim' reuses) is never returned.
+Returns the buffer."
+    (interactive)
+    (let* ((root (tab-plus-buffer-project-root (current-buffer)))
+           (terms (and root (my-ghostel--project-terminals root)))
+           (others (cdr terms))
+           (target (or (seq-find (lambda (b) (not (eq b (current-buffer)))) others)
+                       (car others))))
+      (if target
+          (pop-to-buffer target
+                         (append display-buffer--same-window-action
+                                 '((category . comint))))
+        (let ((default-directory (or root default-directory))
+              (ghostel-buffer-name (if root
+                                       (ghostel--project-buffer-name root)
+                                     ghostel-buffer-name)))
+          ;; A fresh buffer takes the next free name, so the existing primary
+          ;; (if any) keeps its identity.
+          (ghostel '(4))))))
   )
 
 
@@ -2956,6 +3073,7 @@ the next prompt reports its title."
 
 (defvar ghostel--command-running)
 (defvar ghostel--managed-buffer-name)
+(defvar ghostel--buffer-identity)
 ```
 
 ## my-ghostel-tab-name
@@ -3185,7 +3303,7 @@ lands on the line-number gutter (see `my-line-number-click-pos').
   menu)
 
 (use-package treesit-fold
-  :ensure (:host github :repo "emacs-tree-sitter/treesit-fold")
+  :vc (:url "https://github.com/emacs-tree-sitter/treesit-fold")
   ;; Only java-mode/java-ts-mode buffers actually call into this (see
   ;; `setup-common-java'), so there's no need to load it eagerly at
   ;; startup -- its own autoloads cover `treesit-fold-mode' et al, and
@@ -3281,6 +3399,12 @@ automatically at startup because a failed build would block every launch.
 eglot configuration.
 ```
 (setq eglot-max-file-watches 5000)
+```
+jdtls registers a watcher whose baseUri is the project's parent directory.
+Eglot honors that with a synchronous `find' over the whole parent tree,
+which froze Emacs for minutes when the parent is a large ~/dev.
+```
+(setq eglot-watch-files-outside-project-root nil)
 (setq eglot-connect-timeout 180)
 ```
 eglot really floods the progress queue during initial connections
@@ -3748,7 +3872,7 @@ Visual debug toolbar (continue/step/restart/quit buttons) for dape.  Rendered
  the whole debug session, so there's no extra window to lay out.
 ```
 (use-package dape-toolbar
-  :ensure (:host github :repo "zsxh/dape-toolbar")
+  :vc (:url "https://github.com/zsxh/dape-toolbar")
   :after dape
   :config
   (defun my-dape-toolbar-header-line-string ()
@@ -4509,15 +4633,54 @@ from modeline.el; declare its functions instead).
 
 ## elisp
 
+### my-flymake-enable-elisp
+>Enable `flymake-mode', deferred to idle time in the startup *scratch* buffer.
+
 Group `use-package` declarations under their own imenu heading.
 Also extract all the ;;; sections.
+Turning on flymake in the startup *scratch* buffer loads flymake and costs ~90 ms before the first
+frame is shown, so it is deferred to idle time there.
 ```
-(add-hook 'emacs-lisp-mode-hook #'flymake-mode)
+(defun my-flymake-enable-elisp ()
+  "Enable `flymake-mode', deferred to idle time in the startup *scratch* buffer."
+  (if (and (not buffer-file-name) (string= (buffer-name) "*scratch*"))
+      (run-with-idle-timer 0.5 nil
+                           (lambda (buf)
+                             (when (buffer-live-p buf)
+                               (with-current-buffer buf (flymake-mode))))
+                           (current-buffer))
+    (flymake-mode)))
+(add-hook 'emacs-lisp-mode-hook #'my-flymake-enable-elisp)
 (add-hook 'emacs-lisp-mode-hook
           (lambda ()
 	    (setq-local imenu-depth 2)
             (setq-local imenu-create-index-function 'ilist-plus-elisp-index)))
+```
 
+## sh-mode
+
+sh-mode only completes if/while/until/for/then as keywords. So merge in some longer ones.
+```
+(defvar my-sh-extra-keywords
+  '("function" "elif" "else" "case" "esac" "select" "done" "time" "coproc"))
+```
+
+### my-sh-keyword-capf
+>Complete sh builtins/commands plus `my-sh-extra-keywords'.
+
+```
+(defun my-sh-keyword-capf ()
+  "Complete sh builtins/commands plus `my-sh-extra-keywords'."
+  (when-let* ((base (sh-completion-at-point-function)))
+    (pcase-let ((`(,beg ,end ,table . ,props) base))
+      `(,beg ,end ,(completion-table-merge table my-sh-extra-keywords) ,@props))))
+
+(add-hook 'sh-mode-hook
+          (lambda ()
+            (setq-local completion-at-point-functions
+                        (cons #'my-sh-keyword-capf
+                              (remq #'sh-completion-at-point-function
+                                    completion-at-point-functions)))))
 
 (my-profile-mark "SQL")
 ```
@@ -4542,25 +4705,19 @@ sql formatting setup for sqlformat-* functions.
 ```
 # ilist-plus
 Note: C-\ is bound to smart toggle.
-```
-(my-ignore
- (use-package imenu-list
-   :ensure t
-   :config
-   ;; rescan buffers as they change
-   (setq imenu-auto-rescan t)))
-```
-
 Load all of my custom imenu extensions.
 ```
 (use-package ilist-plus
   ;; For local test/dev when turned on.
-  ;;:load-path "~/dev/ilist-plus/"
-  :ensure (:host github :repo "benleis1/ilist-plus")
+  :load-path "~/dev/ilist-plus/"
+
+  ;;:vc (:url "https://github.com/benleis1/ilist-plus")
+  ;; A :load-path copy gets no autoloads, so declare the commands here.
+  :commands (ilist-plus-mode ilist-plus-toggle)
+  ;; Idle load instead of at startup; saves ~16 ms.
+  :defer 1
   :init
-  ;; Bind the fixed pitch icon font for the imenu modeline
-  (setq ilist-plus-fixed-font my-default-fixed-pitch-font)
-  (setq ilist-plus-focus-after-activation nil)
+  (setopt ilist-plus-focus-after-activation nil)
   :config
   (ilist-plus-mode))
 ```
@@ -4996,16 +5153,20 @@ Turned off while I try out the built in completion framework in emacs 31
 ```
 # Font name widget in customize face
 
-## my-select-font
->Read a font from the user without changing any frame's font.
-Uses the native font dialog via `x-select-font' when available,
- falling back to `mouse-select-font'.
-
 Inline "Set Font..." button next to the Font Family field in
 customize-face buffers, on the same line like the Value Menu buttons
 next to Weight/Slant/etc.
 Uses x-select-font directly (the same dialog menu-set-font uses under the
 hood)
+```
+(declare-function font-face-attributes "font")
+```
+
+## my-select-font
+
+>Read a font from the user without changing any frame's font.
+Uses the native font dialog via `x-select-font' when available,
+ falling back to `mouse-select-font'.
 ```
 (defun my-select-font ()
   "Read a font from the user without changing any frame's font.
@@ -5113,7 +5274,7 @@ No key binding for now.
 # Wikimode
 ```
 (use-package wikimode
-  :ensure (:host github :repo "benleis1/wikimode")
+  :vc (:url "https://github.com/benleis1/wikimode")
   ;; Deferred but wikimode-project-tags is used independently so it's listed
   ;; explicitly here to get an autoload stub too.
   :commands (wikimode-toggle wikimode-project-tags)
@@ -5126,10 +5287,15 @@ No key binding for now.
 ```
 (use-package consult
   :ensure t
+  ;; Replace switch-buffers with consult-buffer.  Binding through :bind autoloads consult on first use instead of
+  ;; loading it (~10 ms) at startup.
+  :bind ("C-x b" . consult-buffer)
+  :init
+  ;; Route xref (e.g. eglot's jump-to-definition/references in Java) through
+  ;; consult's UI instead of the default *xref* buffer.
+  (setq xref-show-xrefs-function #'consult-xref
+        xref-show-definitions-function #'consult-xref)
   :config
-  ;; Replace switch-buffers with consult-buffer
-  (keymap-global-set "C-x b" 'consult-buffer)
-
   ;; live preview when M-. is pressed rather than automatically since it easily
   ;; splits the window
   (setq consult-preview-key "M-.")
@@ -5154,12 +5320,7 @@ No key binding for now.
           (cl-loop for src in consult-buffer-sources
                    collect src
                    when (eq src 'consult-source-buffer)
-                   collect 'my-consult-source-ghostel)))
-
-  ;; Route xref (e.g. eglot's jump-to-definition/references in Java) through
-  ;; consult's UI instead of the default *xref* buffer.
-  (setq xref-show-xrefs-function #'consult-xref
-        xref-show-definitions-function #'consult-xref))
+                   collect 'my-consult-source-ghostel))))
 
 (my-profile-mark "temptemp - try out new builtin completion")
 ```
@@ -5169,7 +5330,8 @@ No key binding for now.
 (when (> emacs-major-version 30)
   (use-package completion-preview
     :ensure nil
-    :demand t
+    ;; Idle load instead of :demand; saves ~10 ms of startup.
+    :defer 1
     :bind
     ( :map completion-preview-active-mode-map
       ("M-i" . completion-preview-insert-word)
@@ -5270,13 +5432,25 @@ Layer turbo-menus on of that.
                   (list text)
                 (list "-f" font text))))
     (apply #'call-process "figlet" nil (current-buffer) nil args)))
+```
+
+# weather dashboard
+```
+(use-package weather-dash
+  :ensure nil
+  :commands my-weather
+  :init
+  (define-key-after (lookup-key global-map [menu-bar tools]) [my-weather]
+    '(menu-item "Weather Dashboard" my-weather
+                :help "Current conditions and weather history")
+    t))
 
 (my-profile-mark "Local.el loading")
 ```
 # Local.el loading
 ```
 (when (file-exists-p (locate-user-emacs-file "lisp/local.el"))
-  (load "local.el"))
+  (load "local"))
 
 (my-profile-mark "GC tuning")
 ```
