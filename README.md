@@ -239,6 +239,10 @@ https://github.com/benleis1/tab-plus
 * `C-<tab>` / `C-S-<tab>` - next / previous tab
 * `s-]` / `s-[` - next / previous view
 * `C-\` - toggle the imenu-list sidebar
+* `C-c m` - toggle the popup menus.
+
+![](./images/menu+weather.png)
+> popup menu
 
 ## Customization and Local Overrides
 Several places exist where you can change behavior without editing this file, which keeps `git pull`
