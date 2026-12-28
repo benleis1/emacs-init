@@ -7,6 +7,8 @@
 
 ;;; Code:
 
+(require 'color)
+(require 'svg)
 (require 'transient)
 
 ;;; measured weather
@@ -146,20 +148,9 @@ INCHES may be `trace'.  TIME is that of the latest report."
   "Bars in the rainfall graph."
   :group 'applications)
 
-(defface my-weather-selected
-  '((((background dark)) :foreground "RoyalBlue3")
-    (t :foreground "DodgerBlue4"))
-  "Bar of the selected day in the rainfall graph."
-  :group 'applications)
-
 (defface my-weather-sun
   '((t :foreground "goldenrod"))
   "Sunshine bars in the sun graph."
-  :group 'applications)
-
-(defface my-weather-sun-selected
-  '((t :foreground "dark orange"))
-  "Sunshine bar of the selected day."
   :group 'applications)
 
 (defface my-weather-temperature
@@ -167,14 +158,9 @@ INCHES may be `trace'.  TIME is that of the latest report."
   "Range bars in the temperature graph."
   :group 'applications)
 
-(defface my-weather-temperature-selected
-  '((t :foreground "firebrick"))
-  "Range bar of the selected day."
-  :group 'applications)
-
 (defface my-weather-normal
-  '((((background dark)) :strike-through "white")
-    (t :strike-through "black"))
+  '((((background dark)) :foreground "white")
+    (t :foreground "black"))
   "Average maximum and minimum lines in the temperature graph."
   :group 'applications)
 
@@ -183,19 +169,9 @@ INCHES may be `trace'.  TIME is that of the latest report."
   "Range bars in the humidity graph."
   :group 'applications)
 
-(defface my-weather-humidity-selected
-  '((t :foreground "dark green"))
-  "Range bar of the selected day."
-  :group 'applications)
-
 (defface my-weather-pressure
   '((t :foreground "medium purple"))
   "Range bars in the pressure graph."
-  :group 'applications)
-
-(defface my-weather-pressure-selected
-  '((t :foreground "purple4"))
-  "Range bar of the selected day."
   :group 'applications)
 
 (defface my-weather-daylight
@@ -241,7 +217,10 @@ HOURLY is the time of the last hourly report when RAIN was summed from them.
 TEMPS is (MAX AVGMAX MIN AVGMIN PARTIAL); temperatures are Fahrenheit or
 nil, and PARTIAL is non-nil if MAX or MIN came from hourly reports.
 HUMIDITY (percent) and PRESSURE (hPa) are (MEAN MAX MIN) or nil.")
-(defvar-local my-weather--selected 0)
+(defvar-local my-weather--selected 0
+  "Index of the day under point in the table.")
+(defvar-local my-weather--chart-size nil
+  "Window (WIDTH . HEIGHT) in pixels that the graph was drawn for.")
 (defvar-local my-weather--location nil
   "(LATITUDE LONGITUDE) of the station.")
 (defvar-local my-weather--observation nil
@@ -488,76 +467,86 @@ TOTAL is non-nil for a row to shade."
                    (number-sequence 0 (1- (length my-weather--days))))
            (list (my-weather--total)))))
 
-(defun my-weather--insert-axis (marked face)
-  "Insert the date axis and the selected day's rows below a graph.
-Mark the selected day on the axis in FACE when MARKED is non-nil."
-  (let ((month nil))
-    (insert "       └─")
-    (dotimes (n (length my-weather--days))
-      (insert (if (and marked (= n my-weather--selected))
-                  (propertize "━━" 'face face)
-                "──")
-              "─"))
-    (insert "\n         ")
-    (dolist (day my-weather--days)
-      (insert (substring (car day) 8) " "))
-    (insert "\n         ")
-    (dolist (day my-weather--days)
-      (let ((this (substring (car day) 5 7)))
-        (insert (if (equal this month) "   " (concat this " ")))
-        (setq month this)))
-    (insert "(month)\n")
-    (insert "\n")
-    (my-weather--insert-grid
-     (list (my-weather--row my-weather--selected)
-           (my-weather--total)))))
+;;; graph
 
-(defun my-weather--insert-range-graph
-    (ranges label-format face selected-face &optional levels)
-  "Draw a bar in FACE spanning each (LOW . HIGH) in RANGES, or none if nil.
-LABEL-FORMAT formats the axis values and SELECTED-FACE marks the selected day.
-LEVELS lists for each day the values to draw horizontal lines at."
-  (let* ((height 12)
-         (selected my-weather--selected)
-         (known (or (delq nil (copy-sequence ranges)) '((0 . 1))))
-         (marks (apply #'append levels))
-         (high (apply #'max (append (mapcar #'cdr known) marks)))
-         (low (apply #'min (append (mapcar #'car known) marks)))
-         ;; Leave a row under the lowest value so its bar shows.
-         (floor-value (- low (/ (max 0.01 (- high low)) (float height))))
-         (span (max 0.01 (- high floor-value))))
-    (dotimes (i height)
-      (let ((row (- height i 1)))
-        (insert (format label-format (+ floor-value (/ (* span (1+ row)) height)))
-                " ┤ ")
-        (seq-do-indexed
-         (lambda (range n)
-           (let* ((marked (seq-some
-                           (lambda (value)
-                             (= row (min (1- height)
-                                         (floor (* height (/ (- value floor-value)
-                                                             span))))))
-                           (nth n levels)))
-                  ;; Terminals may not strike through blanks.
-                  (blank (if (and marked (not (display-graphic-p))) "─" " "))
-                  (cell blank))
-             (when range
-               (let ((eighths (- (round (* 8 height (/ (- (cdr range) floor-value) span)))
-                                 (* 8 row)))
-                     (bottom (floor (* height (/ (- (car range) floor-value) span)))))
-                 (when (and (>= row bottom) (> eighths 0))
-                   (setq cell (propertize
-                               (string (aref "▁▂▃▄▅▆▇█" (1- (min 8 eighths))))
-                               'face (if (= n selected) selected-face face))))))
-             (let ((column (concat cell cell blank)))
-               (when marked
-                 (add-face-text-property 0 (length column) 'my-weather-normal
-                                         nil column))
-               (insert column))))
-         ranges)
-        (insert "\n")))
-    ;; A day with no data has no bar to color.
-    (my-weather--insert-axis (not (nth selected ranges)) selected-face)))
+(defun my-weather--color (face)
+  "Return the foreground of FACE as a color SVG understands."
+  (let* ((name (face-foreground face nil 'default))
+         (rgb (color-name-to-rgb name)))
+    (if rgb (apply #'color-rgb-to-hex (append rgb '(2))) name)))
+
+(defun my-weather--window-size (window)
+  (cons (window-body-width window t) (window-body-height window t)))
+
+(defun my-weather--chart (size low high label bars face &optional backgrounds levels)
+  "Return an SVG of SIZE (WIDTH . HEIGHT) pixels with one bar per day.
+BARS lists a (BOTTOM . TOP) or nil for each day, drawn in FACE on an axis
+from LOW to HIGH, whose values LABEL formats.  BACKGROUNDS are dimmer bars
+behind them, and LEVELS lists for each day values to draw lines at."
+  (let* ((width (car size))
+         (height (cdr size))
+         (font-size (round (* 0.7 (default-font-height))))
+         (char (* 0.6 font-size))
+         (family (face-attribute 'default :family))
+         (ink (my-weather--color 'default))
+         (dim (my-weather--color 'shadow))
+         (span (max 0.01 (- high low)))
+         (ticks 6)
+         (labels (mapcar (lambda (i) (funcall label (+ low (/ (* span i) (float ticks)))))
+                         (number-sequence 0 ticks)))
+         (left (+ (* char (apply #'max (mapcar #'length labels))) char))
+         (top font-size)
+         (bottom (- height (* 3 font-size)))
+         (slot (/ (- width left char) (float (length bars))))
+         (every (max 1 (ceiling (* 3 char) slot)))
+         (y (lambda (value) (- bottom (* (- bottom top) (/ (- value low) span)))))
+         (svg (svg-create width height))
+         (text (lambda (string x baseline anchor)
+                 (svg-text svg string :x x :y baseline :fill ink :text-anchor anchor
+                           :font-family family :font-size font-size)))
+         (bar (lambda (range n color)
+                (when range
+                  (let ((upper (funcall y (cdr range))))
+                    (svg-rectangle svg (+ left (* slot n) (* 0.1 slot)) upper
+                                   (* 0.8 slot) (max 1 (- (funcall y (car range)) upper))
+                                   :fill color))))))
+    (seq-do-indexed
+     (lambda (string i)
+       (let ((at (funcall y (+ low (/ (* span i) (float ticks))))))
+         (svg-line svg left at (- width char) at :stroke dim :stroke-opacity 0.4)
+         (funcall text string (- left (/ char 2)) (+ at (* 0.35 font-size)) "end")))
+     labels)
+    (seq-do-indexed (lambda (range n) (funcall bar range n dim)) backgrounds)
+    (seq-do-indexed (lambda (range n) (funcall bar range n (my-weather--color face))) bars)
+    (seq-do-indexed
+     (lambda (values n)
+       (dolist (value values)
+         (let ((at (funcall y value)))
+           (svg-line svg (+ left (* slot n)) at (+ left (* slot (1+ n))) at
+                     :stroke (my-weather--color 'my-weather-normal) :stroke-width 1.5))))
+     levels)
+    (let ((count (length my-weather--days))
+          months)
+      (seq-do-indexed
+       (lambda (day n)
+         (let ((x (+ left (* slot (+ n 0.5))))
+               (month (substring (car day) 0 7)))
+           ;; Count back from the end so that today is always labeled.
+           (when (= 0 (% (- count 1 n) every))
+             (funcall text (substring (car day) 8) x (+ bottom (* 1.3 font-size)) "middle"))
+           (unless (equal month (caar months))
+             (push (cons month (+ left (* slot n))) months))))
+       my-weather--days)
+      (let (next)
+        (pcase-dolist (`(,month . ,x) months)
+          ;; A sliver of a month gives up its label to the next one.
+          (unless (and next (< (- next x) (* 4 char)))
+            (funcall text (format-time-string
+                           "%b" (encode-time 0 0 12 1 (string-to-number (substring month 5)) 2000))
+                     x (+ bottom (* 2.6 font-size)) "start"))
+          (setq next x))))
+    ;; The default scaling would enlarge the image past the window.
+    (svg-image svg :scale 1)))
 
 (defun my-weather--ranges (field low high convert)
   "Return (LOW . HIGH) or nil for each day, from columns of element FIELD.
@@ -569,61 +558,86 @@ CONVERT maps each value to the displayed unit."
                    (cons (funcall convert bottom) (funcall convert top)))))
           my-weather--days))
 
-(defun my-weather--insert-graph ()
+(defun my-weather--range-chart (size ranges label face &optional levels)
+  "Return a chart of SIZE with a bar in FACE spanning each of RANGES.
+LABEL and LEVELS are as for `my-weather--chart'."
+  (let* ((known (or (delq nil (copy-sequence ranges)) '((0 . 1))))
+         (marks (apply #'append levels))
+         (high (apply #'max (append (mapcar #'cdr known) marks)))
+         (low (apply #'min (append (mapcar #'car known) marks))))
+    ;; Leave room under the lowest value so its bar shows.
+    (my-weather--chart size (- low (/ (max 0.01 (- high low)) 12.0)) high
+                       label ranges face nil levels)))
+
+(defun my-weather--graph-image (size)
+  "Return the current mode's chart, SIZE (WIDTH . HEIGHT) pixels."
   (pcase my-weather--mode
     ('temperature
-     (my-weather--insert-range-graph
-      (my-weather--ranges 4 2 0 #'my-weather--degrees) "%6.0f"
-      'my-weather-temperature 'my-weather-temperature-selected
+     (my-weather--range-chart
+      size (my-weather--ranges 4 2 0 #'my-weather--degrees)
+      (lambda (value) (format "%.0f" value))
+      'my-weather-temperature
       (mapcar (lambda (day)
                 (pcase-let ((`(,_ ,avgmax ,_ ,avgmin) (nth 4 day)))
                   (mapcar #'my-weather--degrees
                           (delq nil (list avgmax avgmin)))))
               my-weather--days)))
     ('humidity
-     (my-weather--insert-range-graph
-      (my-weather--ranges 5 2 1 #'identity) "%6.0f"
-      'my-weather-humidity 'my-weather-humidity-selected))
+     (my-weather--range-chart
+      size (my-weather--ranges 5 2 1 #'identity)
+      #'my-weather--percent 'my-weather-humidity))
     ('pressure
-     (my-weather--insert-range-graph
-      (my-weather--ranges 6 2 1 #'my-weather--pressure-value)
-      (if (eq my-weather-units 'metric) "%6.0f" "%6.2f")
-      'my-weather-pressure 'my-weather-pressure-selected))
+     (my-weather--range-chart
+      size (my-weather--ranges 6 2 1 #'my-weather--pressure-value)
+      (lambda (value) (format (if (eq my-weather-units 'metric) "%.0f" "%.2f") value))
+      'my-weather-pressure))
     (_
-     (let* ((height 12)
-           (selected my-weather--selected)
-           (count (length my-weather--days))
-           (sun (eq my-weather--mode 'sun))
-           (values (if sun
-                       (mapcar (lambda (entry) (/ (or (nth 3 entry) 0) 3600.0))
-                               my-weather--sun)
-                     (mapcar #'my-weather--inches my-weather--days)))
-           ;; Hours of daylight, drawn behind the sunshine bars.
-           (ceilings (and sun (mapcar (lambda (entry) (/ (or (nth 2 entry) 0) 3600.0))
-                                      my-weather--sun)))
-           (top (apply #'max 0.01 (append values ceilings)))
-           (bar-face (if sun 'my-weather-sun 'my-weather-bar))
-           (selected-face (if sun 'my-weather-sun-selected 'my-weather-selected)))
-      (dotimes (i height)
-        (let* ((row (- height i 1))
-               (label (/ (* top (1+ row)) height)))
-          (insert (format "%6s ┤ " (if sun
-                                       (format "%.1f" label)
-                                     (my-weather--number label))))
-          (dotimes (n count)
-            (let* ((eighths (- (round (* 8 height (/ (nth n values) top)))
-                               (* 8 row)))
-                   (cell (cond
-                          ((> eighths 0)
-                           (propertize (string (aref "▁▂▃▄▅▆▇█" (1- (min 8 eighths))))
-                                       'face (if (= n selected) selected-face bar-face)))
-                          ((and sun (< row (round (* height (/ (nth n ceilings) top)))))
-                           (propertize "░" 'face 'my-weather-daylight))
-                          (t " "))))
-              (insert cell cell " ")))
-          (insert "\n")))
-      ;; A day with no bar to color is marked on the axis.
-      (my-weather--insert-axis (= 0 (nth selected values)) selected-face)))))
+     (let* ((sun (eq my-weather--mode 'sun))
+            (hours (lambda (field)
+                     (mapcar (lambda (entry) (/ (or (nth field entry) 0) 3600.0))
+                             my-weather--sun)))
+            (values (if sun
+                        (funcall hours 3)
+                      (mapcar #'my-weather--inches my-weather--days)))
+            (daylight (and sun (funcall hours 2)))
+            (from-zero (lambda (value) (and (> value 0) (cons 0 value)))))
+       (my-weather--chart
+        size 0 (apply #'max 0.01 (append values daylight))
+        (if sun
+            (lambda (value) (format "%.1f" value))
+          #'my-weather--number)
+        (mapcar from-zero values)
+        (if sun 'my-weather-sun 'my-weather-bar)
+        (mapcar from-zero daylight))))))
+
+(defun my-weather--insert-graph ()
+  "Insert the chart and the summary row, sized to fit the window."
+  (if (not (and (display-graphic-p) (image-type-available-p 'svg)))
+      (insert "The graph needs a graphical Emacs with SVG support.\n")
+    (let ((window (or (get-buffer-window nil t) (selected-window)))
+          (start (point)))
+      (insert "\n\n")
+      (my-weather--insert-grid (list (my-weather--total)))
+      (setq my-weather--chart-size (my-weather--window-size window))
+      (let* ((line (window-default-line-height window))
+             ;; One spare line keeps the window from scrolling.
+             (text (* line (1+ (count-lines (point-min) (point-max))))))
+        (save-excursion
+          (goto-char start)
+          (insert-image
+           (my-weather--graph-image
+            (cons (max 200 (- (car my-weather--chart-size) (default-font-width)))
+                  (max (* 8 line) (- (cdr my-weather--chart-size) text))))))))))
+
+(defun my-weather--resize (window)
+  "Redraw the graph if WINDOW has changed size."
+  (with-current-buffer (window-buffer window)
+    (when (and my-weather--days
+               (eq my-weather--view 'graph)
+               (not (eq my-weather--mode 'current))
+               (not (equal my-weather--chart-size (my-weather--window-size window))))
+      (with-selected-window window
+        (my-weather--render)))))
 
 (defun my-weather--check-mode ()
   "Signal an error outside the dashboard, whose text rendering erases."
@@ -774,7 +788,6 @@ CONVERT maps each value to the displayed unit."
                               'my-weather-day my-weather--selected #'eql)))
             (goto-char (prop-match-beginning match))))
      (t
-      (insert "\n")
       (my-weather--insert-graph)
       (goto-char (point-min))))
     ;; In the table the highlight starts on today and follows the cursor.
@@ -844,23 +857,6 @@ CONVERT maps each value to the displayed unit."
   (when (eq my-weather--mode 'current)
     (my-weather--fetch-current)))
 
-(defun my-weather--move (step)
-  (when-let* ((day (get-text-property (point) 'my-weather-day)))
-    (setq my-weather--selected day))
-  (setq my-weather--selected
-        (max 0 (min (1- (length my-weather--days)) (+ my-weather--selected step))))
-  (my-weather--render))
-
-(defun my-weather-previous-day ()
-  "Select the previous day."
-  (interactive)
-  (my-weather--move -1))
-
-(defun my-weather-next-day ()
-  "Select the next day."
-  (interactive)
-  (my-weather--move 1))
-
 (transient-define-prefix my-weather-menu ()
   "Menu for the weather dashboard."
   [["Mode"
@@ -877,9 +873,6 @@ CONVERT maps each value to the displayed unit."
     ("u" (lambda () (if (eq my-weather-units 'metric) "Imperial units" "Metric units"))
      my-weather-toggle-units :transient t
      :if-not (lambda () (memq my-weather--mode '(sun humidity))))]
-   ["Day"
-    ("<left>" "Previous" my-weather-previous-day :transient t)
-    ("<right>" "Next" my-weather-next-day :transient t)]
    ["Data"
     ("d" "Range" my-weather-set-range)
     ("l" "Station" my-weather-set-station)
@@ -899,9 +892,7 @@ CONVERT maps each value to the displayed unit."
                  ("v" my-weather-toggle-view)
                  ("u" my-weather-toggle-units)
                  ("d" my-weather-set-range)
-                 ("l" my-weather-set-station)
-                 ("<left>" my-weather-previous-day)
-                 ("<right>" my-weather-next-day)))
+                 ("l" my-weather-set-station)))
   (keymap-set my-weather-mode-map key command))
 
 (easy-menu-define my-weather-menu-bar my-weather-mode-map
@@ -925,15 +916,13 @@ CONVERT maps each value to the displayed unit."
     ["Metric Units" my-weather-toggle-units
      :style toggle :selected (eq my-weather-units 'metric)]
     "---"
-    ["Previous Day" my-weather-previous-day]
-    ["Next Day" my-weather-next-day]
-    "---"
     ["Set Range..." my-weather-set-range]
     ["Choose Station..." my-weather-set-station]))
 
 (define-derived-mode my-weather-mode special-mode "Weather"
   "Major mode for the weather dashboard."
   (setq truncate-lines t)
+  (add-hook 'window-size-change-functions #'my-weather--resize nil t)
   (setq-local revert-buffer-function
               (lambda (&rest _)
                 (my-weather--load my-weather-station my-weather-timezone
