@@ -821,6 +821,13 @@ LABEL and LEVELS are as for `my-weather--chart'."
           (text)
           (t "-"))))
 
+(defun my-weather--today-sun ()
+  "Return today's entry of `my-weather--sun', or nil."
+  (alist-get (format-time-string "%F" nil my-weather-timezone)
+             (seq-mapn (lambda (day sun) (cons (car day) sun))
+                       my-weather--days my-weather--sun)
+             nil nil #'equal))
+
 (defun my-weather--insert-observation ()
   (pcase my-weather--observation
     ('nil (insert "Loading current conditions...\n"))
@@ -851,7 +858,9 @@ LABEL and LEVELS are as for `my-weather--chart'."
                         (cond ((not visibility) "-")
                               ((eq my-weather-units 'metric)
                                (format "%.0f km" (/ visibility 1000.0)))
-                              (t (format "%.0f mi" (/ visibility 1609.344)))))))
+                              (t (format "%.0f mi" (/ visibility 1609.344)))))
+                  (list "Sunrise" (or (car (my-weather--today-sun)) "-"))
+                  (list "Sunset" (or (cadr (my-weather--today-sun)) "-"))))
          (insert (format "  %-12s %s\n" label value)))))))
 
 ;;; maps
