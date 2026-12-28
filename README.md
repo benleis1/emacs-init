@@ -135,6 +135,10 @@ emacs='emacsclient -t -s default --alternate-editor='
 - Python (partly)
 - SQL
 - Ghostel terminal
+- Flymake both UI and integration with Elisp
+- Menu system
+- Weather dashboard
+
 
 ![sample lsp screen](./images/lsp.png)
 > eglot programming UX
