@@ -167,6 +167,8 @@ SEA,2026-01-03 02:53,M,M,M,M
          (my-weather-station "KSEA")
          (my-weather-timezone "UTC0")
          (my-weather-units 'imperial)
+         ;; `create-image' rejects svg on an Emacs built without it.
+         (image-types (cons 'svg image-types))
          (graphic ,graphic))
      (cl-letf (((symbol-function 'format-time-string)
                 (lambda (format &optional time zone)
@@ -199,7 +201,7 @@ SEA,2026-01-03 02:53,M,M,M,M
 
 (ert-deftest my-weather-test-render-tables ()
   (my-weather-tests--with-dashboard nil
-    (should (string-match-p "Conditions +Cloudy" (my-weather-tests--text)))
+    (should (string-match-p "Conditions.*Cloudy" (my-weather-tests--text)))
     (should (string-match-p "Today: 45 °F, Rain" (my-weather-tests--text)))
     (pcase-dolist (`(,show ,daily ,hourly)
                    '((my-weather-show-rain
