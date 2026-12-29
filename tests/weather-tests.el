@@ -1,6 +1,8 @@
 ;; -*- lexical-binding: t; -*-
 (require 'ert)
 (require 'cl-lib)
+;; Autoloading this mid-test would overwrite the `image-type-available-p' mock.
+(require 'image)
 (require 'weather-dash)
 
 (defconst my-weather-tests--reports
@@ -160,6 +162,9 @@ SEA,2026-01-03 02:53,M,M,M,M
     "{\"features\":[{\"geometry\":{\"coordinates\":[[-122,47],[-121,48]]}}]}")
    (t (error "Unexpected request: %s" url))))
 
+;; Void on an Emacs built without window-system support, as on CI.
+(defvar image-types)
+
 (defmacro my-weather-tests--with-dashboard (graphic &rest body)
   "Run BODY in a loaded dashboard, as a graphical one if GRAPHIC."
   (declare (indent 1))
@@ -168,7 +173,7 @@ SEA,2026-01-03 02:53,M,M,M,M
          (my-weather-timezone "UTC0")
          (my-weather-units 'imperial)
          ;; `create-image' rejects svg on an Emacs built without it.
-         (image-types (cons 'svg image-types))
+         (image-types (cons 'svg (bound-and-true-p image-types)))
          (graphic ,graphic))
      (cl-letf (((symbol-function 'format-time-string)
                 (lambda (format &optional time zone)
