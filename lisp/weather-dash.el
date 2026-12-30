@@ -1003,9 +1003,22 @@ LABEL and LEVELS are as for `my-weather--chart'."
                       (not (equal my-weather--chart-size
                                   (my-weather--window-size window))))))
       (with-selected-window window
-        (let ((at (point)))
-          (my-weather--render)
-          (goto-char at))))))
+        (my-weather--rerender)))))
+
+(defun my-weather--rerender ()
+  "Render again, keeping point and any window's scroll position by line."
+  (let* ((window (and (eq (window-buffer) (current-buffer)) (selected-window)))
+         (line (line-number-at-pos))
+         (column (current-column))
+         (top (and window (line-number-at-pos (window-start window)))))
+    (my-weather--render)
+    (when top
+      (goto-char (point-min))
+      (forward-line (1- top))
+      (set-window-start window (point) t))
+    (goto-char (point-min))
+    (forward-line (1- line))
+    (move-to-column column)))
 
 (defun my-weather--check-mode ()
   "Signal an error outside the dashboard, whose text rendering erases."
@@ -1489,12 +1502,55 @@ MAP is a value like that of `my-weather--air-map'."
   (pcase-dolist (`(,left ,heading . ,_) row)
     (insert (propertize " " 'display `(space :align-to (,left))) heading))
   (insert "\n")
-  (when (seq-some #'caddr row)
-    (pcase-dolist (`(,left ,_ ,image ,_) row)
-      (when image
-        (insert (propertize " " 'display `(space :align-to (,left))))
-        (insert-image image)))
-    (insert "\n")))
+  (my-weather--insert-slices
+   (seq-keep (pcase-lambda (`(,left ,_ ,image ,_))
+               (and image (list left image)))
+             row)))
+
+(defun my-weather--fit-lines (image line)
+  "Return IMAGE resized to a whole number of LINE pixel rows.
+A short last strip would sit low on its line, leaving a gap above it."
+  (let ((properties (copy-sequence (cdr image)))
+        (rows (max 1 (floor (cdr (image-size image t)) line))))
+    (setq properties (plist-put properties :height (* rows line)))
+    ;; `center' keeps a slice from making its line any taller.
+    (cons 'image (plist-put properties :ascent 'center))))
+
+(defun my-weather--insert-slices (images)
+  "Insert IMAGES, a list of (LEFT IMAGE), in strips one line tall.
+Scrolling and the scroll bar then work by lines rather than whole images."
+  (let* ((line (window-default-line-height
+                (or (get-buffer-window nil t) (selected-window))))
+         (images (mapcar (pcase-lambda (`(,left ,image))
+                           (let ((image (my-weather--fit-lines image line)))
+                             (list left image
+                                   (round (cdr (image-size image t))))))
+                         images))
+         (bottom (apply #'max 0 (mapcar #'caddr images))))
+    (dolist (top (number-sequence 0 (1- bottom) line))
+      (pcase-dolist (`(,left ,image ,height) images)
+        (when (< top height)
+          (insert (propertize " " 'display `(space :align-to (,left)))
+                  (propertize " "
+                              'display (list (list 'slice 0 top 1.0 line) image)
+                              'keymap image-map))))
+      (insert (propertize "\n" 'line-height t)))))
+
+(defun my-weather--even-lines ()
+  "Pad every line with invisible text to the length of the longest.
+The scroll bar is sized by characters, so this keeps its size steady."
+  (save-excursion
+    (let ((longest 0))
+      (goto-char (point-min))
+      (while (not (eobp))
+        (setq longest (max longest (- (line-end-position) (point))))
+        (forward-line))
+      (goto-char (point-min))
+      (while (not (eobp))
+        (let ((short (- longest (- (line-end-position) (point)))))
+          (end-of-line)
+          (insert (propertize (make-string short ?\s) 'invisible t)))
+        (forward-line)))))
 
 (defun my-weather--insert-maps (maps)
   "Insert MAPS, a list of (TITLE MAP), side by side where they fit."
@@ -1558,7 +1614,8 @@ MAP is a value like that of `my-weather--air-map'."
                      (if (eq my-weather-units 'metric) "mm" "in"))
             ,my-weather--moisture-map)
            ("US air quality index (Open-Meteo model)" ,my-weather--air-map)
-           ("Satellite (NOAA GOES via NASA GIBS)" ,my-weather--satellite))))
+           ("Satellite (NOAA GOES via NASA GIBS)" ,my-weather--satellite)))
+        (my-weather--even-lines))
       (goto-char (point-min)))
      ((eq my-weather--view 'table)
       (my-weather--insert-table)
@@ -1732,6 +1789,8 @@ MAP is a value like that of `my-weather--air-map'."
 (define-derived-mode my-weather-mode special-mode "Weather"
   "Major mode for the weather dashboard."
   (setq truncate-lines t)
+  ;; Line spacing would leave gaps between the strips of a map.
+  (setq-local line-spacing 0)
   (add-hook 'window-size-change-functions #'my-weather--resize nil t)
   (setq-local revert-buffer-function
               (lambda (&rest _)
@@ -1836,13 +1895,7 @@ An error string does not replace data already there."
          (set variable value)
          (when (eq my-weather--mode 'current)
            ;; Replies arrive one by one; don't scroll back to the top.
-           (let ((shown (eq (window-buffer) (current-buffer)))
-                 (at (point))
-                 (start (window-start)))
-             (my-weather--render)
-             (when shown
-               (goto-char at)
-               (set-window-start nil start t)))))))))
+           (my-weather--rerender)))))))
 
 (defun my-weather--fetch-current ()
   "Fetch the latest observation, forecast and maps for this buffer."
