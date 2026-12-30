@@ -1641,9 +1641,9 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
 (use-package typst-ts-mode
   :ensure t
   :mode "\\.typ\\'"
-  :hook (typst-ts-mode . my-typst-hide-markers-setup)
+  :hook ((typst-ts-mode . my-typst-hide-markers-setup)
+         (typst-ts-mode . eglot-ensure))
   :custom
-  (typst-ts-watch-options '("--open"))
   (typst-ts-preview-function #'my-typst-preview-in-emacs)
   ;; Per-level header faces; must be set before the package loads.
   (typst-ts-markup-header-same-height nil)
@@ -1684,7 +1684,19 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
       :selected my-typst-hide-markup]
      ["Toggle Inline Images" my-typst-toggle-inline-images
       :style toggle
-      :selected my-typst-inline-images]))
+      :selected my-typst-inline-images]
+     ["Keep Tables Rendered at Point" my-typst-toggle-keep-tables
+      :style toggle
+      :selected my-typst-keep-tables]))
+  (easy-menu-add-item
+   typst-ts-mode-menu nil
+   '("Justify"
+     ["Justify" my-typst-justify :active (not buffer-read-only)]
+     ["Center" my-typst-center :active (not buffer-read-only)]
+     "--"
+     ["Justify Document" my-typst-justify-document
+      :active (not buffer-read-only)])
+   "Show & Hide")
 
   (with-eval-after-load 'eglot
     (add-to-list 'eglot-server-programs
@@ -1699,12 +1711,19 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
 	       '(typst "https://github.com/uben0/tree-sitter-typst"))
   (treesit-install-language-grammar 'typst))
 
+;; typst-ts-mode's own imenu is flat and keeps the markup.
+(add-hook 'typst-ts-mode-hook
+          (lambda ()
+            (setq-local imenu-create-index-function 'ilist-plus-typst-ts-index)))
+
 ;; Hide heading "=" markers except on the current line.
 (defvar-local my-typst-reveal-overlay nil)
 (defvar-local my-typst-hide-markup t
   "Non-nil means hide markup and show overlays away from point.")
 (defvar-local my-typst-inline-images t
   "Non-nil means show images inline away from point.")
+(defvar-local my-typst-keep-tables nil
+  "Non-nil means tables stay drawn even with point on them.")
 
 (defun my-typst-hide-marker (node &rest _)
   "Make the heading marker NODE and its trailing space invisible."
@@ -1936,6 +1955,178 @@ VALUE is the text of the first group."
                      (cons (treesit-node-start section)
                            (treesit-node-end section)))))))
 
+;; Draw #table calls as striped pipe tables, like markdown-mode.
+(defun my-typst-cell-text (node)
+  "Return the one-line text shown for the table cell NODE."
+  (let ((text (treesit-node-text node t)))
+    (when (member (treesit-node-type node) '("content" "string"))
+      (setq text (substring text 1 -1)))
+    (string-trim (replace-regexp-in-string "[ \t]*\n[ \t]*" " " text))))
+
+(defun my-typst-call-args (node)
+  "Return the argument nodes of the call NODE, including trailing [bodies]."
+  (let ((name (treesit-node-child node 0 t))
+        (args (treesit-node-child node 1 t)))
+    ;; Each extra [body] wraps the call in another call.
+    (append (and (equal (treesit-node-type name) "call")
+                 (my-typst-call-args name))
+            (if (equal (treesit-node-type args) "group")
+                (treesit-node-children args t)
+              (list args)))))
+
+(defun my-typst-table-cells (group)
+  "Return (COLUMNS HEADER-CELLS . CELLS) for the argument GROUP.
+Return nil when the table cannot be drawn faithfully."
+  (let ((columns 1) header cells)
+    (catch 'unsupported
+      (named-let walk ((nodes (treesit-node-children group t)) (in-header nil))
+        (dolist (node nodes)
+          (let ((text (treesit-node-text node t))
+                (name (my-typst-call-name node))
+                (span 1))
+            (cond
+             ((equal (treesit-node-type node) "comment"))
+             ((or (string-prefix-p ".." text)
+                  (string-match-p "\\`table\\.cell([^)]*rowspan" text))
+              (throw 'unsupported nil))
+             ((equal (treesit-node-type node) "tagged")
+              (when (string-match "\\`columns:[ \t\n]*" text)
+                (let ((value (treesit-node-child node -1)))
+                  (setq columns
+                        (pcase (treesit-node-type value)
+                          ("number" (string-to-number
+                                     (treesit-node-text value t)))
+                          ("group" (length
+                                    (seq-remove
+                                     (lambda (n)
+                                       (equal (treesit-node-type n) "comment"))
+                                     (treesit-node-children value t))))
+                          (_ (throw 'unsupported nil)))))))
+             ((member name '("table.hline" "table.vline")))
+             ((member name '("table.header" "table.footer"))
+              (walk (my-typst-call-args node) (equal name "table.header")))
+             (t
+              (when (equal name "table.cell")
+                (when (string-match "colspan:[ \t\n]*\\([0-9]+\\)" text)
+                  (setq span (string-to-number (match-string 1 text))))
+                (setq node (treesit-node-child node -1 t))
+                (when (equal (treesit-node-type node) "group")
+                  (setq node (treesit-node-child node -1 t))))
+              (dotimes (i span)
+                (let ((cell (if (> i 0) "" (my-typst-cell-text node))))
+                  (if in-header (push cell header) (push cell cells)))))))))
+      (when (and (> columns 0) (or header cells))
+        (cons columns (cons (nreverse header) (nreverse cells)))))))
+
+(defun my-typst-format-table (columns header cells)
+  "Return HEADER and CELLS as a striped pipe table of COLUMNS columns."
+  (let* ((head (seq-partition header columns))
+         (rows (append head (seq-partition cells columns)))
+         (widths (cl-loop for i below columns
+                          collect (cl-loop for row in rows
+                                           maximize (string-width
+                                                     (or (nth i row) "")))))
+         (lines (cl-loop
+                 for row in rows
+                 collect (concat
+                          "|"
+                          (cl-loop for width in widths
+                                   for i from 0
+                                   for cell = (or (nth i row) "")
+                                   concat (format " %s%s |" cell
+                                                  (make-string
+                                                   (- width (string-width cell))
+                                                   ?\s)))))))
+    (when head
+      (push (concat "|" (mapconcat (lambda (width)
+                                     (make-string (+ width 2) ?-))
+                                   widths "+")
+                    "|")
+            (nthcdr (length head) lines)))
+    (cl-loop for line in lines
+             for n from 1
+             collect (propertize line 'face
+                                 (if (cl-evenp n)
+                                     '(stripe-highlight markdown-table-face)
+                                   'markdown-table-face))
+             into result
+             finally return (string-join result "\n"))))
+
+(defun my-typst-tablem-cells (content)
+  "Return (COLUMNS HEADER-CELLS . CELLS) for the tablem body CONTENT.
+Return nil unless every line of the body is a pipe table row."
+  (let (header rows)
+    (catch 'unsupported
+      (dolist (line (split-string
+                     (substring (treesit-node-text content t) 1 -1)
+                     "\n" t "[ \t\r]+"))
+        (unless (string-match "\\`|\\(.*\\)|\\'" line)
+          (throw 'unsupported nil))
+        (if (string-match-p "\\`[-|: \t]*-[-|: \t]*\\'" line)
+            (setq header (append header (nreverse rows))
+                  rows nil)
+          (let ((body (match-string 1 line))
+                (start 0)
+                (cell "")
+                cells)
+            ;; Pipes that are escaped, in math or in raw text do not split.
+            (while (string-match
+                    "\\$[^$]*\\$\\|`[^`]*`\\|\\\\.\\||\\|[^$`\\\\|]+\\|."
+                    body start)
+              (let ((token (match-string 0 body)))
+                (setq start (match-end 0))
+                (if (equal token "|")
+                    (progn (push (string-trim cell) cells)
+                           (setq cell ""))
+                  (setq cell (concat cell token)))))
+            (push (string-trim cell) cells)
+            (push (nreverse cells) rows))))
+      (setq rows (nreverse rows))
+      (when (or header rows)
+        (let ((columns (apply #'max (mapcar #'length (append header rows)))))
+          (cl-flet ((pad (row)
+                      (append row (make-list (- columns (length row)) ""))))
+            (cons columns (cons (mapcan #'pad header)
+                                (mapcan #'pad rows)))))))))
+
+(defun my-typst-add-table-overlay (node table)
+  "Overlay the call NODE with the drawing of TABLE."
+  (let* ((parent (treesit-node-parent node))
+         (whole (if (equal (treesit-node-type parent) "code") parent node))
+         (beg (treesit-node-start whole))
+         (end (treesit-node-end whole))
+         (text (my-typst-format-table
+                (car table) (cadr table) (cddr table))))
+    ;; A table nested in another call starts on its own line.
+    (unless (save-excursion (goto-char beg)
+                            (skip-chars-backward " \t")
+                            (bolp))
+      (setq text (concat "\n" text)))
+    (overlay-put (my-typst-add-overlay beg end 'display text)
+                 'my-typst-table t)))
+
+(defun my-typst-show-tables ()
+  "Add overlays drawing table and tablem calls as pipe tables."
+  (require 'stripe-buffer)
+  (pcase-dolist (`(,_ . ,node)
+                 (treesit-query-capture
+                  'typst '((call item: (ident) @name
+                                 (:match "\\`table\\(?:m\\)?\\'" @name))
+                           @call)))
+    (when (equal (treesit-node-type node) "call")
+      (if (equal (treesit-node-text (treesit-node-child node 0 t) t) "table")
+          (when-let* ((table (my-typst-table-cells
+                              (treesit-node-child node -1 t))))
+            (my-typst-add-table-overlay node table))
+        ;; In tablem(...)[body] the captured call is only the name part.
+        (let ((parent (treesit-node-parent node)))
+          (when (equal (treesit-node-type parent) "call")
+            (setq node parent)))
+        (when-let* ((content (treesit-node-child node -1 t))
+                    ((equal (treesit-node-type content) "content"))
+                    (table (my-typst-tablem-cells content)))
+          (my-typst-add-table-overlay node table))))))
+
 ;; Paragraph indents, following "#set par(first-line-indent: ...)".
 (defun my-typst-indent-space (value)
   "Return a space as wide as the first-line-indent VALUE, or nil."
@@ -1955,9 +2146,11 @@ VALUE is the text of the first group."
 (defun my-typst-block-type (node)
   "Classify NODE as `inline', `break', `ignore' or `block'."
   (pcase (treesit-node-type node)
-    ((or "text" "strong" "emph" "raw_span" "url" "math" "ref") 'inline)
+    ((or "text" "strong" "emph" "raw_span" "url" "math" "ref"
+         "quote" "shorthand" "linebreak")
+     'inline)
     ("parbreak" 'break)
-    ("comment" 'ignore)
+    ((or "comment" "label") 'ignore)
     ("raw_blck" (if (string-search "\n" (treesit-node-text node t))
                     'block
                   'inline))
@@ -1988,19 +2181,19 @@ VALUE is the text of the first group."
               ('break (setq start t))
               ('block (setq start t previous nil))
               ('inline
-               (when start
-                 (while (and directives
-                             (< (caar directives) (treesit-node-start node)))
-                   (setq value (cdr (pop directives))))
-                 ;; Without "all: true" only consecutive paragraphs indent.
-                 (when-let* (((and value
-                                   (or previous
-                                       (string-match-p "all:[ \t\n]*true" value))))
-                             (space (my-typst-indent-space value)))
-                   (my-typst-add-overlay (treesit-node-start node)
-                                         (treesit-node-start node)
-                                         'before-string space)))
-               (setq start nil previous t)))))))))
+		(when start
+                  (while (and directives
+                              (< (caar directives) (treesit-node-start node)))
+                    (setq value (cdr (pop directives))))
+                  ;; Without "all: true" only consecutive paragraphs indent.
+                  (when-let* (((and value
+                                    (or previous
+					(string-match-p "all:[ \t\n]*true" value))))
+                              (space (my-typst-indent-space value)))
+                    (my-typst-add-overlay (treesit-node-start node)
+                                          (treesit-node-start node)
+                                          'before-string space)))
+		(setq start nil previous t)))))))))
 
 (defun my-typst-rebuild-overlays ()
   "Recreate all heading, list and image overlays."
@@ -2011,6 +2204,7 @@ VALUE is the text of the first group."
     (my-typst-number-headings)
     (my-typst-mark-lists)
     (my-typst-show-images)
+    (my-typst-show-tables)
     (my-typst-hide-code-fences)
     (my-typst-indent-paragraphs)))
 
@@ -2028,8 +2222,10 @@ VALUE is the text of the first group."
                        (cons (overlay-start overlay) (overlay-end overlay)))))
         (overlay-put overlay (overlay-get overlay 'my-typst-property)
                      (and (symbol-value (overlay-get overlay 'my-typst-toggle))
-                          ;; Not touching the current line.
-                          (or (< end from) (> beg to))
+                          ;; Not touching the current line, or a kept table.
+                          (or (and my-typst-keep-tables
+                                   (overlay-get overlay 'my-typst-table))
+                              (< end from) (> beg to))
                           (overlay-get overlay 'my-typst-value)))))))
 
 (defun my-typst-toggle-markup-hiding ()
@@ -2048,6 +2244,55 @@ VALUE is the text of the first group."
   (my-typst-reveal-line))
 
 ;; Clickable links.
+(defun my-typst-toggle-keep-tables ()
+  "Toggle keeping tables drawn when point is on them."
+  (interactive)
+  (setq my-typst-keep-tables (not my-typst-keep-tables))
+  (my-typst-reveal-line))
+
+(defun my-typst-wrap (open close)
+  "Put the region or paragraph at point between OPEN and CLOSE lines."
+  (barf-if-buffer-read-only)
+  (pcase-let ((`(,beg . ,end)
+               (if (use-region-p)
+                   (cons (region-beginning) (region-end))
+                 (or (bounds-of-thing-at-point 'paragraph)
+                     (user-error "No paragraph at point")))))
+    (save-excursion
+      (goto-char beg)
+      (skip-chars-forward " \t\n" end)
+      (setq beg (point))
+      (goto-char end)
+      (skip-chars-backward " \t\n" beg)
+      (when (= beg (point))
+        (user-error "Nothing to wrap"))
+      (insert "\n" close)
+      (goto-char beg)
+      (insert open "\n"))))
+
+(defun my-typst-justify ()
+  "Justify the region or paragraph at point."
+  (interactive)
+  (my-typst-wrap "#[\n#set par(justify: true)" "]"))
+
+(defun my-typst-center ()
+  "Center the region or paragraph at point."
+  (interactive)
+  (my-typst-wrap "#align(center)[" "]"))
+
+(defun my-typst-justify-document ()
+  "Justify the whole document."
+  (interactive)
+  (barf-if-buffer-read-only)
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (if (re-search-forward "^#set par(justify: true)" nil t)
+          (message "Document is already justified")
+        (goto-char (point-min))
+        (insert "#set par(justify: true)\n\n")))))
+
 (defun my-typst-follow-link (event)
   "Open the link clicked by EVENT in a browser."
   (interactive "e")
@@ -2085,6 +2330,78 @@ VALUE is the text of the first group."
       (when (equal (treesit-node-type (treesit-node-parent node)) type)
         (setq node (treesit-node-parent node))))
     (my-typst-linkify (treesit-node-start node) (treesit-node-end node) url)))
+
+;; Right-click entries for the Typst element under the mouse.
+(defun my-typst-elements-at (pos)
+  "Return (TITLE (LABEL . COMMAND)...) lists for the elements at POS."
+  ;; Check the region before moving point, which would change it.
+  (let ((region (use-region-p)))
+   (save-excursion
+    (goto-char pos)
+    (delq
+     nil
+     (list
+      (and (typst-ts-editing-heading--at-point-p)
+           '("Heading"
+             ("Move Heading Up" . typst-ts-editing-meta-up)
+             ("Move Heading Down" . typst-ts-editing-meta-down)
+             ("Lower Heading Level" . typst-ts-editing-meta-left)
+             ("Increase Heading Level" . typst-ts-editing-meta-right)))
+      (and (typst-ts-editing-item--at-point-p)
+           '("List"
+             ("Toggle Indent" . typst-ts-editing-cycle)
+             ("Insert Item" . typst-ts-editing-meta-return)
+             ("Change List Type" . typst-ts-editing-item-list-change-type)
+             ("Renumber List" . typst-ts-editing-item-list-renumber)
+             ("Move Item Up" . typst-ts-editing-meta-up)
+             ("Move Item Down" . typst-ts-editing-meta-down)))
+      (and (typst-ts-editing-grid--at-point-p)
+           (typst-ts-editing-grid-cell--at-point-p)
+           '("Table/Grid"
+             ("Move Cell Up" . typst-ts-editing-meta-up)
+             ("Move Cell Down" . typst-ts-editing-meta-down)
+             ("Move Cell Left" . typst-ts-editing-meta-left)
+             ("Move Cell Right" . typst-ts-editing-meta-right)
+             ("Move Row Up" . typst-ts-editing-grid-row-up)
+             ("Move Row Down" . typst-ts-editing-grid-row-down)))
+      (and (treesit-parent-until
+            (treesit-node-at pos 'typst)
+            (lambda (node) (equal (treesit-node-type node) "raw_blck"))
+            t)
+           '("Code Block" ("Edit Code Block" . typst-ts-edit-indirect)))
+      (and (get-text-property pos 'my-typst-url)
+           '("Link" ("Follow Link" . typst-ts-mc-open-at-point)))
+      (and region
+           (not buffer-read-only)
+           '("Justify"
+             ("Justify" . my-typst-justify)
+             ("Center" . my-typst-center))))))))
+
+(defun my-typst-context-menu (menu click)
+  "Add submenus to MENU for the Typst elements at CLICK."
+  (when-let* (((derived-mode-p 'typst-ts-mode))
+              (pos (posn-point (event-start click)))
+              (elements (my-typst-elements-at pos)))
+    (let ((prev (car (assq 'middle-separator (cdr menu)))))
+      (pcase-dolist (`(,title . ,entries) elements)
+        (let ((submenu (make-sparse-keymap title))
+              (key (intern (concat "my-typst-" title))))
+          (pcase-dolist (`(,label . ,command) entries)
+            (define-key-after submenu (vector command)
+              `(menu-item ,label ,(lambda ()
+                                    (interactive)
+                                    ;; Moving point would change the region to wrap.
+                                    (unless (and (use-region-p)
+                                                 (memq command '(my-typst-justify
+                                                                 my-typst-center)))
+                                      (mouse-set-point click))
+                                    (call-interactively command)))))
+          (define-key-after menu (vector key) `(menu-item ,title ,submenu) prev)
+          (setq prev key)))
+      (define-key-after menu [my-typst-separator] '(menu-item "---") prev)))
+  menu)
+
+(add-hook 'context-menu-functions #'my-typst-context-menu 60)
 
 (defun my-typst-hide-markers-setup ()
   "Hide Typst heading markers away from point."
@@ -2132,8 +2449,49 @@ VALUE is the text of the first group."
         (with-syntax-table table (apply fn args)))
     (apply fn args)))
 
+;; Refill only paragraph text: elsewhere it joins lines that must stay apart.
+(defun my-typst-prose-line-p ()
+  "Return non-nil if the current line is ordinary Typst paragraph text."
+  (save-excursion
+    (back-to-indentation)
+    (unless (eolp)
+      (not (treesit-parent-until\
+            (treesit-node-at (point) 'typst)
+            (lambda (node)
+              (pcase (treesit-node-type node)
+                ;; ERROR covers half-typed tables and calls.
+                ((or "heading" "item" "term" "comment" "ERROR") t)
+                ((or "code" "raw_blck")
+                 (not (eq (my-typst-block-type node) 'inline)))
+                ("math" (string-search "\n" (treesit-node-text node t)))))
+            t)))))
+
+(defun my-typst-refill-prose-only (fn pos &rest args)
+  "Call FN at POS, in Typst buffers only on the prose lines around POS.
+ARGS is just passed on."
+  (if (not (derived-mode-p 'typst-ts-mode))
+      (apply fn pos args)
+    (let (beg end)
+      (save-excursion
+        (goto-char pos)
+        (when (my-typst-prose-line-p)
+          (setq end (line-end-position))
+          (while (progn (setq beg (line-beginning-position))
+                        (and (zerop (forward-line -1))
+                             (my-typst-prose-line-p))))
+          (goto-char end)
+          (while (and (zerop (forward-line 1))
+                      (not (eobp))
+                      (my-typst-prose-line-p))
+            (setq end (line-end-position)))))
+      (when beg
+        (save-restriction
+          (narrow-to-region beg end)
+          (apply fn pos args))))))
+
 (with-eval-after-load 'refill
-  (advice-add 'refill-fill-paragraph-at :around #'my-typst-refill-keep-space))
+  (advice-add 'refill-fill-paragraph-at :around #'my-typst-refill-keep-space)
+  (advice-add 'refill-fill-paragraph-at :around #'my-typst-refill-prose-only))
 
 (my-profile-mark "Appt setup")
 ;;; Appt setup
