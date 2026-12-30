@@ -161,7 +161,7 @@ SEA,2026-01-03 02:53,M,M,M,M
    ((string-match-p "air-quality" url)
     "{\"hourly\":{\"time\":[\"2026-01-01T00:00\",\"2026-01-02T00:00\",\"2026-01-03T00:00\",\"2026-01-03T01:00\"],\"us_aqi\":[20,80,30,null]}}")
    ((string-match-p "observations/latest" url)
-    "{\"properties\":{\"timestamp\":\"2026-01-03T14:00:00+00:00\",\"textDescription\":\"Cloudy\",\"icon\":null,\"temperature\":{\"value\":5},\"dewpoint\":{\"value\":2},\"relativeHumidity\":{\"value\":81},\"windSpeed\":{\"value\":10},\"windDirection\":{\"value\":180},\"windGust\":{\"value\":null},\"seaLevelPressure\":{\"value\":101300},\"visibility\":{\"value\":16093}}}")
+    "{\"geometry\":{\"coordinates\":[-122.3,47.4]},\"properties\":{\"timestamp\":\"2026-01-03T14:00:00+00:00\",\"textDescription\":\"Cloudy\",\"icon\":null,\"temperature\":{\"value\":5},\"dewpoint\":{\"value\":2},\"relativeHumidity\":{\"value\":81},\"windSpeed\":{\"value\":10},\"windDirection\":{\"value\":180},\"windGust\":{\"value\":null},\"seaLevelPressure\":{\"value\":101300},\"visibility\":{\"value\":16093}}}")
    ((string-match-p "/points/" url)
     "{\"properties\":{\"forecast\":\"https://example.test/forecast\"}}")
    ((string-match-p "example\\.test/forecast" url)
@@ -261,6 +261,19 @@ SEA,2026-01-03 02:53,M,M,M,M
                  (lambda (&rest _) (setq calls (1+ calls)) (error "Boom"))))
         (my-weather--load my-weather-station my-weather-timezone 3))
       (should (= calls 1)))))
+
+(ert-deftest my-weather-test-conditions-precede-daily-data ()
+  (let ((reply (symbol-function 'my-weather-tests--reply)))
+    (cl-letf (((symbol-function 'my-weather-tests--reply)
+               (lambda (url)
+                 (if (string-match-p "rcc-acis" url)
+                     (error "Offline")
+                   (funcall reply url)))))
+      (my-weather-tests--with-dashboard nil
+        (should (string-match-p "Could not load" (my-weather-tests--text)))
+        (should (string-match-p "Conditions.*Cloudy" (my-weather-tests--text)))
+        (should (string-match-p "Today: 45 °F, Rain"
+                                (my-weather-tests--text)))))))
 
 (ert-deftest my-weather-test-failed-load-refetches-current ()
   (my-weather-tests--with-dashboard nil

@@ -1035,6 +1035,12 @@ LABEL and LEVELS are as for `my-weather--chart'."
     (let ((inhibit-read-only t))
       (erase-buffer)
       (insert my-weather--status "\n")
+      (when (and (eq my-weather--mode 'current)
+                 (or my-weather--observation my-weather--forecast))
+        (insert "\n")
+        (my-weather--insert-observation)
+        (insert "\n")
+        (my-weather--insert-forecast))
       (hl-line-mode -1))))
 
 (defun my-weather--value (observation key)
@@ -1900,44 +1906,85 @@ An error string does not replace data already there."
            ;; Replies arrive one by one; don't scroll back to the top.
            (my-weather--rerender)))))))
 
-(defun my-weather--fetch-current ()
-  "Fetch the latest observation, forecast and maps for this buffer."
+(defun my-weather--fetch-observation (station callback errback)
+  "Pass CALLBACK the observation at STATION and its (LATITUDE LONGITUDE)."
+  (my-weather--get
+   (format "https://api.weather.gov/stations/%s/observations/latest" station)
+   (lambda (body)
+     (let ((reply (my-weather--json body)))
+       (funcall callback
+                (alist-get 'properties reply)
+                ;; GeoJSON lists longitude first.
+                (reverse (alist-get 'coordinates (alist-get 'geometry reply))))))
+   errback))
+
+(defun my-weather--fetch-forecast (location timezone callback errback)
+  "Pass CALLBACK today's forecast periods at LOCATION in TIMEZONE."
+  (let ((units (if (eq my-weather-units 'metric) "si" "us"))
+        (parse (lambda (body)
+                 (alist-get 'properties (my-weather--json body)))))
+    ;; The forecast address for a location has to be looked up first.
+    (my-weather--get
+     (format "https://api.weather.gov/points/%.4f,%.4f"
+             (car location) (cadr location))
+     (lambda (body)
+       (my-weather--get
+        (concat (alist-get 'forecast (funcall parse body)) "?units=" units)
+        (lambda (body)
+          (let ((periods (alist-get 'periods (funcall parse body)))
+                (today (my-weather--today-date timezone)))
+            (funcall callback
+                     (or (seq-filter (lambda (period)
+                                       (string-prefix-p
+                                        today (alist-get 'startTime period)))
+                                     periods)
+                         (seq-take periods 1)))))
+        errback))
+     errback)))
+
+(defun my-weather--fetch-conditions (buffer request station timezone)
+  "Fetch the observation and forecast ahead of the daily data.
+Return a list (OBSERVATION FORECAST), filled in as replies arrive."
+  (let* ((replies (list nil nil))
+         (observed (lambda (value)
+                     (setcar replies value)
+                     (my-weather--receive
+                      buffer request station 'my-weather--observation value)))
+         (forecast (lambda (value)
+                     (setcar (cdr replies) value)
+                     (my-weather--receive
+                      buffer request station 'my-weather--forecast value))))
+    (my-weather--fetch-observation
+     station
+     (lambda (value location)
+       (funcall observed value)
+       (if location
+           (my-weather--fetch-forecast location timezone forecast forecast)
+         (funcall forecast "no station location")))
+     (lambda (text)
+       (funcall observed text)
+       (funcall forecast text)))
+    replies))
+
+(defun my-weather--fetch-current (&optional skip-conditions)
+  "Fetch the latest observation, forecast and maps for this buffer.
+SKIP-CONDITIONS non-nil fetches only the maps."
   (when my-weather--location
     (let* ((buffer (current-buffer))
            (request my-weather--request)
            (station my-weather-station)
            (timezone my-weather-timezone)
-           (units (if (eq my-weather-units 'metric) "si" "us"))
-           (parse (lambda (body)
-                    (alist-get 'properties
-                               (my-weather--json body))))
            (observed (lambda (value)
                        (my-weather--receive
                         buffer request station 'my-weather--observation value)))
            (forecast (lambda (value)
                        (my-weather--receive
                         buffer request station 'my-weather--forecast value))))
-      (my-weather--get
-       (format "https://api.weather.gov/stations/%s/observations/latest" station)
-       (lambda (body) (funcall observed (funcall parse body)))
-       observed)
-      ;; The forecast address for a location has to be looked up first.
-      (my-weather--get
-       (format "https://api.weather.gov/points/%.4f,%.4f"
-               (car my-weather--location) (cadr my-weather--location))
-       (lambda (body)
-         (my-weather--get
-          (concat (alist-get 'forecast (funcall parse body)) "?units=" units)
-          (lambda (body)
-            (let* ((periods (alist-get 'periods (funcall parse body)))
-                   (today (my-weather--today-date timezone)))
-              (funcall forecast
-                       (or (seq-filter (lambda (period)
-                                         (string-prefix-p today (alist-get 'startTime period)))
-                                       periods)
-                           (seq-take periods 1)))))
-          forecast))
-       forecast)
+      (unless skip-conditions
+        (my-weather--fetch-observation
+         station (lambda (value _) (funcall observed value)) observed)
+        (my-weather--fetch-forecast
+         my-weather--location timezone forecast forecast))
       (when (my-weather--svg-p)
         (let ((satellite (lambda (value)
                            (my-weather--receive
@@ -1994,13 +2041,20 @@ An error string does not replace data already there."
   "Show DAYS days of weather at STATION in TIMEZONE once fetched.
 Data already shown stays if the fetch fails."
   (let ((buffer (get-buffer-create "*weather*"))
-        (request (setq my-weather--request (1+ my-weather--request))))
+        (request (setq my-weather--request (1+ my-weather--request)))
+        (units my-weather-units)
+        replies)
     (my-weather--display buffer)
     (unless (derived-mode-p 'my-weather-mode)
       (my-weather-mode))
     (unless my-weather--days
-      (setq my-weather--status (format "Loading %s..." station))
+      (setq my-weather--status (format "Loading %s..." station)
+            my-weather--observation nil
+            my-weather--forecast nil)
       (my-weather--render))
+    (when (eq my-weather--mode 'current)
+      (setq replies (my-weather--fetch-conditions
+                     buffer request station timezone)))
     (message "Fetching weather for %s..." station)
     (let ((fail (lambda (text)
                   (my-weather--update
@@ -2046,8 +2100,10 @@ Data already shown stays if the fetch fails."
                                    (format-time-string "%H" nil timezone))
                                   air-hours sunshine)
                                  my-weather--location location
-                                 my-weather--observation nil
-                                 my-weather--forecast nil
+                                 my-weather--observation
+                                 (and (consp (car replies)) (car replies))
+                                 my-weather--forecast
+                                 (and (consp (cadr replies)) (cadr replies))
                                  my-weather--satellite nil
                                  my-weather--air-map nil
                                  my-weather--radar nil
@@ -2056,7 +2112,11 @@ Data already shown stays if the fetch fails."
                                  my-weather--selected (1- (length entries)))
                            (my-weather--render)
                            (when (eq my-weather--mode 'current)
-                             (my-weather--fetch-current))
+                             ;; Refetch what failed or has the wrong units.
+                             (my-weather--fetch-current
+                              (and replies
+                                   (eq units my-weather-units)
+                                   (not (seq-some #'stringp replies)))))
                            ;; Leave any error reported meanwhile on screen.
                            (when (string-prefix-p "Fetching weather"
                                                   (or (current-message) ""))
