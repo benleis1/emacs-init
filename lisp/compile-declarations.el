@@ -90,6 +90,7 @@
 (declare-function org-timestamp-has-time-p "org")
 (declare-function org-timestamp-to-time "org")
 (declare-function org-update-all-dblocks "org")
+(declare-function ispell-send-string "ispell")
 
 ;; eglot, jsonrpc, treesit-fold
 (declare-function eglot--project "eglot")

@@ -1252,11 +1252,27 @@ Directories follow `nerd-icons-icon-for-dir' (remote, symlink, submodule and
     (add-to-list 'ispell-extra-args item))
   (flyspell-prog-mode))
 
+;; All buffers share one aspell process, so the flag it was started with would
+;; otherwise apply everywhere.  `$$cs' changes it on the fly and prints nothing.
+;; The last value sent is cached on the process, so a restart clears it.
+(defun my-ispell-sync-run-together (string)
+  "Match aspell's run-together option to this buffer before checking STRING."
+  (when (and (bound-and-true-p ispell-really-aspell)
+             (processp ispell-process)
+             (string-prefix-p "^" string))
+    (let ((value (if (member "--run-together" ispell-extra-args) "true" "false")))
+      (unless (equal value (process-get ispell-process 'my-run-together))
+        (ispell-send-string (format "$$cs run-together,%s\n" value))
+        (process-put ispell-process 'my-run-together value)))))
+
+(with-eval-after-load 'ispell
+  (advice-add 'ispell-send-string :before #'my-ispell-sync-run-together))
+
 (defun flyspell-on-for-buffer-type ()
   "Enable Flyspell appropriately for the major mode of the current buffer.
 Uses `flyspell-prog-mode' for modes derived from `prog-mode', so only
 strings and comments get checked.  All other buffers get `flyspell-mode'
-to check all text.  If flyspell is already enabled, does nothing."
+to check all text."
   (interactive)
   (if (not (symbol-value flyspell-mode)) ; if not already on
       (progn
@@ -1593,6 +1609,22 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
 
 (add-hook 'markdown-mode-hook
           (lambda () (add-hook 'completion-at-point-functions #'my-markdown-tags-capf nil t)))
+
+(my-profile-mark "typst mode")
+;;; typst mode
+
+;; typst-ts-mode gives newline comment-end syntax, so refill's backward skip
+;; over whitespace stops short and the fill deletes a just-typed space.
+(defun my-typst-refill-keep-space (fn &rest args)
+  "Call FN with ARGS, treating newline as whitespace in Typst buffers."
+  (if (derived-mode-p 'typst-ts-mode)
+      (let ((table (copy-syntax-table (syntax-table))))
+        (modify-syntax-entry ?\n " " table)
+        (with-syntax-table table (apply fn args)))
+    (apply fn args)))
+
+(with-eval-after-load 'refill
+  (advice-add 'refill-fill-paragraph-at :around #'my-typst-refill-keep-space))
 
 (my-profile-mark "Appt setup")
 ;;; Appt setup
