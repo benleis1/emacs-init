@@ -2025,8 +2025,8 @@ SKIP-CONDITIONS non-nil fetches only the maps."
        (reusable-frames . visible)
        (child-frame-parameters
         . ((width . 0.8) (height . 0.8) (left . 0.5) (top . 0.5)
-           ;; Prompts go to the parent frame's minibuffer.
-           (minibuffer . nil) (undecorated . t) (fullscreen . nil)
+           ;; Its own minibuffer keeps prompts inside the popup.
+           (minibuffer . t) (undecorated . t) (fullscreen . nil)
            (child-frame-border-width . 2)
            (menu-bar-lines . 0) (tool-bar-lines . 0) (tab-bar-lines . 0)))))
     (when (frame-parent)
