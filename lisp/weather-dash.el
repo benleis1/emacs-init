@@ -15,6 +15,9 @@
 (require 'svg)
 (require 'transient)
 
+;; Undefined in Emacs builds without window-system support.
+(declare-function image-size "image.c" (spec &optional pixels frame))
+
 ;;; measured weather
 
 (defcustom my-weather-station "KSEA"
