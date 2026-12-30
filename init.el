@@ -2250,30 +2250,80 @@ Return nil unless every line of the body is a pipe table row."
   (setq my-typst-keep-tables (not my-typst-keep-tables))
   (my-typst-reveal-line))
 
-(defun my-typst-wrap (open close)
-  "Put the region or paragraph at point between OPEN and CLOSE lines."
-  (barf-if-buffer-read-only)
+(defun my-typst-trim-bounds (beg end)
+  "Return (BEG . END) without the surrounding whitespace."
+  (save-excursion
+    (goto-char beg)
+    (skip-chars-forward " \t\n" end)
+    (setq beg (point))
+    (goto-char end)
+    (skip-chars-backward " \t\n" beg)
+    (when (= beg (point))
+      (user-error "Nothing to wrap"))
+    (cons beg (point))))
+
+(defun my-typst-wrap-bounds ()
+  "Return the trimmed (BEG . END) of the region or paragraph at point."
   (pcase-let ((`(,beg . ,end)
                (if (use-region-p)
                    (cons (region-beginning) (region-end))
                  (or (bounds-of-thing-at-point 'paragraph)
                      (user-error "No paragraph at point")))))
+    (my-typst-trim-bounds beg end)))
+
+(defun my-typst-wrap (open close &optional bounds)
+  "Put BOUNDS, the region or paragraph between OPEN and CLOSE lines."
+  (barf-if-buffer-read-only)
+  (pcase-let ((`(,beg . ,end) (or bounds (my-typst-wrap-bounds))))
     (save-excursion
-      (goto-char beg)
-      (skip-chars-forward " \t\n" end)
-      (setq beg (point))
       (goto-char end)
-      (skip-chars-backward " \t\n" beg)
-      (when (= beg (point))
-        (user-error "Nothing to wrap"))
       (insert "\n" close)
       (goto-char beg)
       (insert open "\n"))))
 
+(defun my-typst-justify-blocks ()
+  "Return (BEG . END) markers for each justify block."
+  (let (blocks)
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward
+              "#\\(\\[\\)\n[ \t]*#set par(justify: true)[ \t]*\n" nil t)
+        (when-let* ((beg (match-beginning 0))
+                    (node (treesit-node-parent
+                           (treesit-node-at (match-beginning 1) 'typst)))
+                    ((equal (treesit-node-type node) "content"))
+                    ((eq (char-before (treesit-node-end node)) ?\])))
+          (push (cons (copy-marker beg) (copy-marker (treesit-node-end node)))
+                blocks))))
+    blocks))
+
+(defun my-typst-remove-justify-block (block)
+  "Delete the opening and closing lines of justify BLOCK."
+  (save-excursion
+    (goto-char (cdr block))
+    (delete-char -1)
+    (beginning-of-line)
+    (when (looking-at-p "[ \t]*$")
+      (delete-region (1- (point)) (line-end-position)))
+    (goto-char (car block))
+    (delete-region (point) (line-beginning-position 3))))
+
 (defun my-typst-justify ()
-  "Justify the region or paragraph at point."
+  "Justify the region or paragraph, replacing any justify blocks it touches."
   (interactive)
-  (my-typst-wrap "#[\n#set par(justify: true)" "]"))
+  (barf-if-buffer-read-only)
+  (pcase-let* ((`(,beg . ,end) (my-typst-wrap-bounds))
+               (blocks (seq-filter (lambda (block)
+                                     (and (< beg (cdr block))
+                                          (> end (car block))))
+                                   (my-typst-justify-blocks))))
+    ;; Cover the old blocks entirely so no text loses its justification.
+    (setq beg (copy-marker (apply #'min beg (mapcar #'car blocks)))
+          end (copy-marker (apply #'max end (mapcar #'cdr blocks))))
+    (mapc #'my-typst-remove-justify-block blocks)
+    (deactivate-mark)
+    (my-typst-wrap "#[\n#set par(justify: true)" "]"
+                   (my-typst-trim-bounds beg end))))
 
 (defun my-typst-center ()
   "Center the region or paragraph at point."
