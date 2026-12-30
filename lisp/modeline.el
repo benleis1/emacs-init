@@ -347,7 +347,7 @@ rather than at position 0."
 
 (defcustom my-modeline-dedicated-window-modes
   '((flymake-diagnostics-buffer-mode . t) (messages-buffer-mode . nil)
-    (emacs-lisp-compilation-mode . t) (help-mode . t) (occur-mode . t) (ilist-plus-major-mode . t) (my-weather-mode . t))
+    (emacs-lisp-compilation-mode . t) (help-mode . t) (occur-mode . t) (ilist-plus-major-mode . t) (my-weather-mode . t) (pdf-view-mode . t))
   "Major modes whose buffers get a click-to-close mode-line/header-line.
 Each entry is (MODE . KILL): KILL non-nil kills the buffer when the
 window is closed, nil just closes the window.  KILL may also be a

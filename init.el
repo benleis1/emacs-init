@@ -467,8 +467,19 @@
   ;; Leave cursor-type alone; don't let mixed-pitch swap it to a bar cursor.
   (setq mixed-pitch-variable-pitch-cursor nil)
 
+  :config
+  (dolist (face '(typst-ts-markup-raw-indicator-face
+                  typst-ts-markup-raw-blob-face
+                  typst-ts-markup-rawblock-indicator-face
+                  typst-ts-markup-rawblock-lang-face
+                  typst-ts-markup-rawblock-blob-face
+                  typst-ts-markup-rawspan-indicator-face
+                  typst-ts-markup-rawspan-blob-face))
+    (add-to-list 'mixed-pitch-fixed-pitch-faces face))
+
   :hook ((org-mode . mixed-pitch-mode)
-	 (markdown-mode . mixed-pitch-mode)))
+	 (markdown-mode . mixed-pitch-mode)
+	 (typst-ts-mode . mixed-pitch-mode)))
 
 (my-profile-mark "modus theme configuration")
 ;;; Modus theme configuration.
@@ -1612,6 +1623,504 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
 
 (my-profile-mark "typst mode")
 ;;; typst mode
+;; I am currently evaluating how much I want to use typst. This required adding pdf-tools for inline
+;; previews.
+
+;; Use for inline render.
+(use-package pdf-tools
+  :ensure (:host github
+		 :repo "vedang/pdf-tools"
+		 :files (:defaults "Makefile" "server"))
+  :mode ("\\.pdf\\'" . pdf-view-mode)
+  :hook (pdf-view-mode . auto-revert-mode)
+  :custom
+  (auto-revert-interval 0.5)
+  :config
+  (pdf-loader-install t))
+
+(use-package typst-ts-mode
+  :ensure t
+  :mode "\\.typ\\'"
+  :hook (typst-ts-mode . my-typst-hide-markers-setup)
+  :custom
+  (typst-ts-watch-options '("--open"))
+  (typst-ts-preview-function #'my-typst-preview-in-emacs)
+  ;; Per-level header faces; must be set before the package loads.
+  (typst-ts-markup-header-same-height nil)
+  :config
+
+  ;; Reduce the default scaling a bit.
+  (setq typst-ts-markup-header-scale '(1.5 1.3 1.2 1.1 1.0 1.0))
+
+  ;; Color headers per level like markdown, with small muted "=" markers.
+  (cl-loop for height in typst-ts-markup-header-scale
+           for n from 1
+           do (custom-set-faces
+               `(,(intern (format "typst-ts-markup-header-face-%d" n))
+                 ((t :inherit ,(intern (format "outline-%d" n))
+                     :weight bold :height ,height)))
+               `(,(intern (format "typst-ts-markup-header-indicator-face-%d" n))
+                 ((t :inherit shadow)))))
+  ;; Give embedded code the same background as markdown-mode.
+  (require 'markdown-mode)
+  (cl-loop for (face extend) in '((rawblock-indicator t)
+                                  (rawblock-lang t)
+                                  (rawblock-blob t)
+                                  (rawspan-indicator nil)
+                                  (rawspan-blob nil))
+           for name = (intern (format "typst-ts-markup-%s-face" face))
+           for base = (if (eq face 'rawblock-lang)
+                          'font-lock-type-face
+                        'shadow)
+           do (custom-set-faces
+               `(,name ((t :inherit (,base markdown-code-face)
+                           :extend ,extend)))))
+
+  (easy-menu-add-item
+   typst-ts-mode-menu nil
+   '("Show & Hide"
+     ["Toggle Markup Hiding" my-typst-toggle-markup-hiding
+      :style toggle
+      :selected my-typst-hide-markup]
+     ["Toggle Inline Images" my-typst-toggle-inline-images
+      :style toggle
+      :selected my-typst-inline-images]))
+
+  (with-eval-after-load 'eglot
+    (add-to-list 'eglot-server-programs
+		 '(typst-ts-mode . ("tinymist" :initializationOptions
+				    (:exportPdf "onType"))))))
+
+;; Run once interactively via M-x treesit-install-language-grammar RET typst RET
+;; or automate if missing.  Note: My research shows uben0 is the maintainer but there
+;; is a fork also.
+(unless (treesit-language-available-p 'typst)
+  (add-to-list 'treesit-language-source-alist
+	       '(typst "https://github.com/uben0/tree-sitter-typst"))
+  (treesit-install-language-grammar 'typst))
+
+;; Hide heading "=" markers except on the current line.
+(defvar-local my-typst-reveal-overlay nil)
+(defvar-local my-typst-hide-markup t
+  "Non-nil means hide markup and show overlays away from point.")
+(defvar-local my-typst-inline-images t
+  "Non-nil means show images inline away from point.")
+
+(defun my-typst-hide-marker (node &rest _)
+  "Make the heading marker NODE and its trailing space invisible."
+  (put-text-property (treesit-node-start node)
+                     (save-excursion
+                       (goto-char (treesit-node-end node))
+                       (skip-chars-forward " \t")
+                       (point))
+                     'invisible 'my-typst-marker))
+
+;; Unlike the heading marker, keep the whitespace after a delimiter.
+(defun my-typst-hide-delimiter (node &rest _)
+  "Make the bold or italic delimiter NODE invisible."
+  (put-text-property (treesit-node-start node) (treesit-node-end node)
+                     'invisible 'my-typst-marker))
+
+;; Overlays for heading numbers and list markers.
+(defvar-local my-typst-overlays nil)
+(defvar-local my-typst-overlay-tick nil)
+
+(defun my-typst-add-overlay (beg end property value &optional toggle)
+  "Overlay BEG to END, showing VALUE as PROPERTY away from point.
+TOGGLE is the variable enabling it, default `my-typst-hide-markup'."
+  (let ((overlay (make-overlay beg end)))
+    (overlay-put overlay 'my-typst-toggle (or toggle 'my-typst-hide-markup))
+    (overlay-put overlay 'my-typst-property property)
+    (overlay-put overlay 'my-typst-value value)
+    (push overlay my-typst-overlays)
+    overlay))
+
+;; Heading numbers, following "#set heading(numbering: ...)".
+
+(defun my-typst-roman (n)
+  "Return N as a lowercase roman numeral."
+  (let ((out ""))
+    (pcase-dolist (`(,value . ,digits)
+                   '((1000 . "m") (900 . "cm") (500 . "d") (400 . "cd")
+                     (100 . "c") (90 . "xc") (50 . "l") (40 . "xl")
+                     (10 . "x") (9 . "ix") (5 . "v") (4 . "iv") (1 . "i")))
+      (while (>= n value)
+        (setq out (concat out digits)
+              n (- n value))))
+    out))
+
+(defun my-typst-letters (n)
+  "Return N as letters: a, b, ..., z, aa, ab."
+  (if (<= n 0)
+      ""
+    (concat (my-typst-letters (/ (1- n) 26))
+            (string (+ ?a (% (1- n) 26))))))
+
+(defun my-typst-format-count (style n)
+  "Format the number N in counting STYLE, a character."
+  (pcase style
+    (?1 (number-to-string n))
+    (?a (my-typst-letters n))
+    (?A (upcase (my-typst-letters n)))
+    (?i (my-typst-roman n))
+    (?I (upcase (my-typst-roman n)))))
+
+(defun my-typst-format-number (pattern numbers)
+  "Apply the Typst numbering PATTERN to the list NUMBERS."
+  (let ((start 0) (i 0) (out "") pieces suffix)
+    (while (string-match "[1aAiI]" pattern start)
+      (push (cons (substring pattern start (match-beginning 0))
+                  (aref pattern (match-beginning 0)))
+            pieces)
+      (setq start (match-end 0)))
+    (setq suffix (substring pattern start)
+          pieces (nreverse pieces))
+    (when pieces
+      (dolist (n numbers)
+        (let* ((piece (nth i pieces))
+               (last (car (last pieces)))
+               (prefix (cond (piece (car piece))
+                             ((string-empty-p (car last)) suffix)
+                             (t (car last)))))
+          (setq out (concat out prefix
+                            (my-typst-format-count (cdr (or piece last)) n))
+                i (1+ i))))
+      (concat out suffix))))
+
+(defun my-typst-directives (regexp)
+  "Return (POSITION . VALUE) for each match of REGEXP outside raw text.
+VALUE is the text of the first group."
+  (let (found)
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward regexp nil t)
+        (let ((pos (match-beginning 0))
+              (value (match-string-no-properties 1)))
+          (unless (save-match-data
+                    (treesit-parent-until
+                     (treesit-node-at pos 'typst)
+                     (lambda (node)
+                       (string-match-p "raw\\|comment" (treesit-node-type node)))
+                     t))
+            (push (cons pos value) found)))))
+    (nreverse found)))
+
+(defun my-typst-numbering-directives ()
+  "Return (POSITION . PATTERN) for each heading numbering directive."
+  (mapcar (pcase-lambda (`(,pos . ,value))
+            (cons pos (and (string-prefix-p "\"" value)
+                           (substring value 1 -1))))
+          (my-typst-directives
+           "#set[ \t]+heading([^()]*?numbering:[ \t\n]*\\(\"[^\"]*\"\\|none\\)")))
+
+(defun my-typst-number-headings ()
+  "Add the heading number overlays."
+  (save-excursion
+    (let ((directives (my-typst-numbering-directives))
+          pattern counts)
+      (pcase-dolist (`(,_ . ,node)
+                     (treesit-query-capture
+                      'typst '((heading ["=" "==" "===" "====" "=====" "======"]
+                                        @marker))))
+        (let ((level (length (treesit-node-text node t))))
+          (while (and directives
+                      (< (caar directives) (treesit-node-start node)))
+            (setq pattern (cdr (pop directives))))
+          ;; As in Typst, only numbered headings advance the counter.
+          (when pattern
+            (setq counts (append (seq-take counts level)
+                                 (make-list (max 0 (- level (length counts))) 0)))
+            (cl-incf (nth (1- level) counts))
+            (when-let* ((number (my-typst-format-number pattern counts)))
+              (goto-char (treesit-node-end node))
+              (skip-chars-forward " \t")
+              ;; No face: the string takes the heading text's face, and
+              ;; adding it again would compound the relative height.
+              (my-typst-add-overlay (point) (point)
+                                    'before-string (concat number " ")))))))))
+
+(defun my-typst-mark-lists ()
+  "Add overlays showing bullets and list numbers."
+  (let ((numbers (make-hash-table)))
+    (pcase-dolist (`(,_ . ,item)
+                   (treesit-query-capture 'typst '((item) @item)))
+      (let* ((marker (treesit-node-child item 0))
+             (text (treesit-node-text marker t))
+             (prev (treesit-node-prev-sibling item t))
+             shown)
+        ;; Blank lines and comments don't end a list.
+        (while (member (treesit-node-type prev) '("parbreak" "comment"))
+          (setq prev (treesit-node-prev-sibling prev t)))
+        (if (equal text "-")
+            (setq shown "•")
+          (let ((n (if (equal text "+")
+                       (1+ (gethash (and prev (treesit-node-start prev))
+                                    numbers 0))
+                     (string-to-number text))))
+            (puthash (treesit-node-start item) n numbers)
+            (setq shown (format "%d." n))))
+        (my-typst-add-overlay (treesit-node-start marker)
+                              (treesit-node-end marker)
+                              'display shown)))))
+
+(defun my-typst-show-images ()
+  "Add overlays showing the files of image calls inline."
+  (pcase-dolist (`(,_ . ,node)
+                 (treesit-query-capture
+                  'typst '((call item: (ident) @name
+                                 (:equal @name "image"))
+                           @call)))
+    (when-let* (((equal (treesit-node-type node) "call"))
+                (group (treesit-node-child node 0 t))
+                (group (treesit-node-next-sibling group t))
+                (string (treesit-node-child group 0 t))
+                ((equal (treesit-node-type string) "string"))
+                (file (expand-file-name
+                       (string-trim (treesit-node-text string t) "\"" "\"")))
+                ((file-readable-p file))
+                ((image-supported-file-p file)))
+      ;; Cover the leading "#" too when the call stands alone.
+      (let* ((parent (treesit-node-parent node))
+             (whole (if (equal (treesit-node-type parent) "code") parent node)))
+        (my-typst-add-overlay
+         (treesit-node-start whole) (treesit-node-end whole) 'display
+         (create-image file nil nil
+                       :max-width (window-body-width nil t)
+                       :max-height (/ (window-body-height nil t) 2))
+         'my-typst-inline-images)))))
+
+(defun my-typst-call-name (node)
+  "Return the function name of the call NODE, or nil."
+  (when (equal (treesit-node-type node) "call")
+    (let ((name (treesit-node-child node 0 t)))
+      ;; With arguments before a [body] the name is itself a call.
+      (if (equal (treesit-node-type name) "call")
+          (my-typst-call-name name)
+        (treesit-node-text name t)))))
+
+(defun my-typst-hide-code-fences ()
+  "Add overlays hiding code fences and their #sourcecode wrapper."
+  (pcase-dolist (`(,_ . ,raw)
+                 (treesit-query-capture 'typst '((raw_blck) @raw)))
+    (let* ((content (treesit-node-parent raw))
+           (call (and (equal (treesit-node-type content) "content")
+                      (treesit-node-parent content)))
+           (wrapped (equal (my-typst-call-name call) "sourcecode"))
+           (parent (and wrapped (treesit-node-parent call)))
+           (section (cond ((not wrapped) raw)
+                          ((equal (treesit-node-type parent) "code") parent)
+                          (t call)))
+           (lang (treesit-node-child raw 1))
+           ;; On one line the first word reads as code, so keep it.
+           (open (if (and (equal (treesit-node-type lang) "ident")
+                          (string-search "\n" (treesit-node-text raw t)))
+                     lang
+                   (treesit-node-child raw 0)))
+           (close (treesit-node-child raw -1))
+           (spans (list (cons (treesit-node-start raw)
+                              (treesit-node-end open)))))
+      (when (equal (treesit-node-type close) "```")
+        (push (cons (treesit-node-start close) (treesit-node-end close))
+              spans))
+      (when wrapped
+        (push (cons (treesit-node-start section)
+                    (1+ (treesit-node-start content)))
+              spans)
+        (when (eq (char-before (treesit-node-end content)) ?\])
+          (push (cons (1- (treesit-node-end content))
+                      (treesit-node-end content))
+                spans)))
+      (pcase-dolist (`(,beg . ,end) spans)
+        (overlay-put (my-typst-add-overlay beg end 'invisible t)
+                     'my-typst-region
+                     (cons (treesit-node-start section)
+                           (treesit-node-end section)))))))
+
+;; Paragraph indents, following "#set par(first-line-indent: ...)".
+(defun my-typst-indent-space (value)
+  "Return a space as wide as the first-line-indent VALUE, or nil."
+  (when (string-match "\\([0-9.]+\\)\\(em\\|pt\\)" value)
+    (let* ((number (string-to-number (match-string 1 value)))
+           ;; Typst's default text size is 11pt.
+           (em (if (equal (match-string 2 value) "pt") (/ number 11) number)))
+      (when (> em 0)
+        (propertize
+         " " 'display
+         `(space :width ,(if (display-graphic-p)
+                             (list (round (* em (aref (font-info
+                                                       (face-font 'variable-pitch))
+                                                      2))))
+                           (* 2 em))))))))
+
+(defun my-typst-block-type (node)
+  "Classify NODE as `inline', `break', `ignore' or `block'."
+  (pcase (treesit-node-type node)
+    ((or "text" "strong" "emph" "raw_span" "url" "math" "ref") 'inline)
+    ("parbreak" 'break)
+    ("comment" 'ignore)
+    ("raw_blck" (if (string-search "\n" (treesit-node-text node t))
+                    'block
+                  'inline))
+    ("code"
+     (let ((child (treesit-node-child node 0 t)))
+       (cond ((member (treesit-node-type child) '("set" "let" "import" "show"))
+              'ignore)
+             ((member (my-typst-call-name child)
+                      '("link" "emph" "strong" "text" "footnote" "underline"
+                        "strike" "sub" "super" "smallcaps" "highlight" "ref"
+                        "cite" "lorem"))
+              'inline)
+             (t 'block))))
+    (_ 'block)))
+
+(defun my-typst-indent-paragraphs ()
+  "Add overlays indenting the first line of each paragraph."
+  (when-let* ((directives (my-typst-directives
+                           (concat "#set[ \t]+par([^()]*?first-line-indent:[ \t\n]*"
+                                   "\\(([^()]*)\\|[0-9.]+\\(?:em\\|pt\\)\\)"))))
+    (let ((start t)
+          previous value)
+      (named-let walk ((parent (treesit-buffer-root-node 'typst)))
+        (dolist (node (treesit-node-children parent t))
+          (if (member (treesit-node-type node) '("section" "content"))
+              (walk node)
+            (pcase (my-typst-block-type node)
+              ('break (setq start t))
+              ('block (setq start t previous nil))
+              ('inline
+               (when start
+                 (while (and directives
+                             (< (caar directives) (treesit-node-start node)))
+                   (setq value (cdr (pop directives))))
+                 ;; Without "all: true" only consecutive paragraphs indent.
+                 (when-let* (((and value
+                                   (or previous
+                                       (string-match-p "all:[ \t\n]*true" value))))
+                             (space (my-typst-indent-space value)))
+                   (my-typst-add-overlay (treesit-node-start node)
+                                         (treesit-node-start node)
+                                         'before-string space)))
+               (setq start nil previous t)))))))))
+
+(defun my-typst-rebuild-overlays ()
+  "Recreate all heading, list and image overlays."
+  (mapc #'delete-overlay my-typst-overlays)
+  (setq my-typst-overlays nil)
+  (save-restriction
+    (widen)
+    (my-typst-number-headings)
+    (my-typst-mark-lists)
+    (my-typst-show-images)
+    (my-typst-hide-code-fences)
+    (my-typst-indent-paragraphs)))
+
+(defun my-typst-reveal-line ()
+  "Show raw markup on the current line and overlays elsewhere."
+  (unless (eql my-typst-overlay-tick (buffer-chars-modified-tick))
+    (setq my-typst-overlay-tick (buffer-chars-modified-tick))
+    (my-typst-rebuild-overlays))
+  (let ((beg (line-beginning-position))
+        (end (line-end-position)))
+    (move-overlay my-typst-reveal-overlay beg (line-beginning-position 2))
+    (dolist (overlay my-typst-overlays)
+      (pcase-let ((`(,from . ,to)
+                   (or (overlay-get overlay 'my-typst-region)
+                       (cons (overlay-start overlay) (overlay-end overlay)))))
+        (overlay-put overlay (overlay-get overlay 'my-typst-property)
+                     (and (symbol-value (overlay-get overlay 'my-typst-toggle))
+                          ;; Not touching the current line.
+                          (or (< end from) (> beg to))
+                          (overlay-get overlay 'my-typst-value)))))))
+
+(defun my-typst-toggle-markup-hiding ()
+  "Toggle hiding of Typst markup and its overlays."
+  (interactive)
+  (setq my-typst-hide-markup (not my-typst-hide-markup))
+  (if my-typst-hide-markup
+      (add-to-invisibility-spec 'my-typst-marker)
+    (remove-from-invisibility-spec 'my-typst-marker))
+  (my-typst-reveal-line))
+
+(defun my-typst-toggle-inline-images ()
+  "Toggle inline display of Typst images."
+  (interactive)
+  (setq my-typst-inline-images (not my-typst-inline-images))
+  (my-typst-reveal-line))
+
+;; Clickable links.
+(defun my-typst-follow-link (event)
+  "Open the link clicked by EVENT in a browser."
+  (interactive "e")
+  (let ((end (event-end event)))
+    (with-current-buffer (window-buffer (posn-window end))
+      (when-let* ((url (get-text-property (posn-point end) 'my-typst-url)))
+        (browse-url url)))))
+
+(defvar-keymap my-typst-link-map
+  "<mouse-2>" #'my-typst-follow-link
+  "<follow-link>" 'mouse-face)
+
+(defun my-typst-linkify (beg end url)
+  "Make the text from BEG to END open URL when clicked."
+  (when (string-match-p "\\`\\(https?\\|mailto\\):" url)
+    (add-text-properties beg end (list 'my-typst-url url
+                                       'keymap my-typst-link-map
+                                       'mouse-face 'highlight
+                                       'help-echo url))))
+
+(defun my-typst-linkify-url (node &rest _)
+  "Make the bare URL NODE clickable."
+  ;; Like Typst, leave trailing punctuation out of the link.
+  (let ((url (string-trim-right (treesit-node-text node t) "[.,:;!?']+")))
+    (my-typst-linkify (treesit-node-start node)
+                      (+ (treesit-node-start node) (length url))
+                      url)))
+
+(defun my-typst-linkify-call (string &rest _)
+  "Make the whole link call holding the STRING node clickable."
+  (let* ((node (treesit-node-parent (treesit-node-parent string)))
+         (url (string-trim (treesit-node-text string t) "\"" "\"")))
+    ;; Take in a trailing [body] and the leading "#".
+    (dolist (type '("call" "code"))
+      (when (equal (treesit-node-type (treesit-node-parent node)) type)
+        (setq node (treesit-node-parent node))))
+    (my-typst-linkify (treesit-node-start node) (treesit-node-end node) url)))
+
+(defun my-typst-hide-markers-setup ()
+  "Hide Typst heading markers away from point."
+  (setq-local treesit-font-lock-settings
+              (append treesit-font-lock-settings
+                      (treesit-font-lock-rules
+                       :language 'typst
+                       :feature 'markup-basic
+                       '((heading ["=" "==" "===" "====" "=====" "======"]
+                                  @my-typst-hide-marker)
+                         (strong "*" @my-typst-hide-delimiter)
+                         (emph "_" @my-typst-hide-delimiter)
+                         (url) @my-typst-linkify-url
+                         ((call item: (ident) @_name
+                                (group :anchor (string) @my-typst-linkify-call))
+                          (:equal @_name "link"))))))
+  (treesit-font-lock-recompute-features)
+  (setq-local font-lock-extra-managed-props
+              (append '(invisible my-typst-url keymap mouse-face help-echo)
+                      font-lock-extra-managed-props))
+  (add-to-invisibility-spec 'my-typst-marker)
+  ;; An overlay value outside the spec overrides the hidden text property.
+  (setq my-typst-reveal-overlay (make-overlay 1 1))
+  (overlay-put my-typst-reveal-overlay 'invisible 'my-typst-shown)
+  (add-hook 'post-command-hook #'my-typst-reveal-line nil t)
+  (my-typst-reveal-line))
+
+(defun my-typst-preview-in-emacs (pdf-file)
+  "Show PDF-FILE in a right side window, compiling it first if missing."
+  (unless (file-exists-p pdf-file)
+    (call-process "typst" nil nil nil "compile"
+		  (concat (file-name-sans-extension pdf-file) ".typ")
+		  pdf-file))
+  (display-buffer-in-side-window
+   (find-file-noselect pdf-file)
+   '((side . right) (slot . 0) (window-width . 0.5))))
 
 ;; typst-ts-mode gives newline comment-end syntax, so refill's backward skip
 ;; over whitespace stops short and the fill deletes a just-typed space.
