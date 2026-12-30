@@ -77,8 +77,9 @@
 		      :inherit t :depth treeless :ref "e1f617607a5f0692b398365dcd8412ba1e98ccb3"))
  (elpaca :source
    "elpaca-menu-lock-file" :recipe
-   (:source "Init file" :package "elpaca" :id elpaca :repo "https://github.com/progfolio/elpaca.git"
-	    :ref "c16559abef25f0210b36dc1c789d2632d1b39d7f" :depth 1 :inherit ignore :files
+   (:source "User Declaration" :package "elpaca" :id elpaca :repo
+	    "https://github.com/progfolio/elpaca.git" :ref
+	    "c16559abef25f0210b36dc1c789d2632d1b39d7f" :depth 1 :inherit ignore :files
 	    (:defaults "elpaca-test.el" (:exclude "extensions")) :build (:not elpaca-activate) :type
 	    git :protocol https))
  (elpaca-use-package :source "elpaca-menu-lock-file" :recipe
@@ -269,8 +270,8 @@
 			 :inherit t :depth treeless :ref "c87123236578671022b72a09a964c3da33dd48f8"))
  (pdf-tools :source "elpaca-menu-lock-file" :recipe
 	    (:package "pdf-tools" :fetcher github :repo "vedang/pdf-tools" :files
-		      (:defaults "Makefile" "server") :source "MELPA" :id pdf-tools :host github
-		      :type git :protocol https :inherit t :depth treeless :ref
+		      (:defaults "Makefile" "server") :source "elpaca-menu-lock-file" :id pdf-tools
+		      :host github :type git :protocol https :inherit t :depth treeless :ref
 		      "365f88238f46f9b1425685562105881800f10386"))
  (pulsar :source "elpaca-menu-lock-file" :recipe
 	 (:package "pulsar" :repo ("https://github.com/protesilaos/pulsar" . "pulsar") :tar "1.4.1"
@@ -325,8 +326,8 @@
 		     "docs/*.texinfo"
 		     (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el"
 			       "LICENSE" "README*" "*-pkg.el"))
-		    :source "MELPA" :id tablist :type git :protocol https :inherit t :depth treeless
-		    :ref "01f065e387ffe6b7a41f180f257cd12551c7a9c2"))
+		    :source "elpaca-menu-lock-file" :id tablist :type git :protocol https :inherit t
+		    :depth treeless :ref "01f065e387ffe6b7a41f180f257cd12551c7a9c2"))
  (transient :source "elpaca-menu-lock-file" :recipe
 	    (:package "transient" :fetcher github :repo "magit/transient" :files
 		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
@@ -344,9 +345,9 @@
  (typst-ts-mode :source "elpaca-menu-lock-file" :recipe
 		(:package "typst-ts-mode" :repo
 			  ("https://codeberg.org/meow_king/typst-ts-mode" . "typst-ts-mode") :tar
-			  "0.12.2" :host nongnu :files ("*" (:exclude ".git")) :source "NonGNU ELPA"
-			  :id typst-ts-mode :type git :protocol https :inherit t :depth treeless
-			  :ref "5fc2e73e0391903272509452d5c12e3104face99"))
+			  "0.12.2" :host nongnu :files ("*" (:exclude ".git")) :source
+			  "elpaca-menu-lock-file" :id typst-ts-mode :type git :protocol https
+			  :inherit t :depth treeless :ref "5fc2e73e0391903272509452d5c12e3104face99"))
  (url-http-ntlm :source "elpaca-menu-lock-file" :recipe
 		(:package "url-http-ntlm" :repo
 			  ("https://github.com/emacsmirror/gnu_elpa" . "url-http-ntlm") :tar "2.0.6"

@@ -1699,9 +1699,10 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
    "Show & Hide")
 
   (with-eval-after-load 'eglot
-    (add-to-list 'eglot-server-programs
-		 '(typst-ts-mode . ("tinymist" :initializationOptions
-				    (:exportPdf "onType"))))))
+    (add-to-list 'eglot-server-programs '(typst-ts-mode . ("tinymist")))
+    (setq-default eglot-workspace-configuration
+                  (plist-put (default-value 'eglot-workspace-configuration)
+                             :tinymist '(:exportPdf "onType")))))
 
 ;; Run once interactively via M-x treesit-install-language-grammar RET typst RET
 ;; or automate if missing.  Note: My research shows uben0 is the maintainer but there
@@ -2386,46 +2387,46 @@ Return nil unless every line of the body is a pipe table row."
   "Return (TITLE (LABEL . COMMAND)...) lists for the elements at POS."
   ;; Check the region before moving point, which would change it.
   (let ((region (use-region-p)))
-   (save-excursion
-    (goto-char pos)
-    (delq
-     nil
-     (list
-      (and (typst-ts-editing-heading--at-point-p)
-           '("Heading"
-             ("Move Heading Up" . typst-ts-editing-meta-up)
-             ("Move Heading Down" . typst-ts-editing-meta-down)
-             ("Lower Heading Level" . typst-ts-editing-meta-left)
-             ("Increase Heading Level" . typst-ts-editing-meta-right)))
-      (and (typst-ts-editing-item--at-point-p)
-           '("List"
-             ("Toggle Indent" . typst-ts-editing-cycle)
-             ("Insert Item" . typst-ts-editing-meta-return)
-             ("Change List Type" . typst-ts-editing-item-list-change-type)
-             ("Renumber List" . typst-ts-editing-item-list-renumber)
-             ("Move Item Up" . typst-ts-editing-meta-up)
-             ("Move Item Down" . typst-ts-editing-meta-down)))
-      (and (typst-ts-editing-grid--at-point-p)
-           (typst-ts-editing-grid-cell--at-point-p)
-           '("Table/Grid"
-             ("Move Cell Up" . typst-ts-editing-meta-up)
-             ("Move Cell Down" . typst-ts-editing-meta-down)
-             ("Move Cell Left" . typst-ts-editing-meta-left)
-             ("Move Cell Right" . typst-ts-editing-meta-right)
-             ("Move Row Up" . typst-ts-editing-grid-row-up)
-             ("Move Row Down" . typst-ts-editing-grid-row-down)))
-      (and (treesit-parent-until
-            (treesit-node-at pos 'typst)
-            (lambda (node) (equal (treesit-node-type node) "raw_blck"))
-            t)
-           '("Code Block" ("Edit Code Block" . typst-ts-edit-indirect)))
-      (and (get-text-property pos 'my-typst-url)
-           '("Link" ("Follow Link" . typst-ts-mc-open-at-point)))
-      (and region
-           (not buffer-read-only)
-           '("Justify"
-             ("Justify" . my-typst-justify)
-             ("Center" . my-typst-center))))))))
+    (save-excursion
+      (goto-char pos)
+      (delq
+       nil
+       (list
+	(and (typst-ts-editing-heading--at-point-p)
+             '("Heading"
+               ("Move Heading Up" . typst-ts-editing-meta-up)
+               ("Move Heading Down" . typst-ts-editing-meta-down)
+               ("Lower Heading Level" . typst-ts-editing-meta-left)
+               ("Increase Heading Level" . typst-ts-editing-meta-right)))
+	(and (typst-ts-editing-item--at-point-p)
+             '("List"
+               ("Toggle Indent" . typst-ts-editing-cycle)
+               ("Insert Item" . typst-ts-editing-meta-return)
+               ("Change List Type" . typst-ts-editing-item-list-change-type)
+               ("Renumber List" . typst-ts-editing-item-list-renumber)
+               ("Move Item Up" . typst-ts-editing-meta-up)
+               ("Move Item Down" . typst-ts-editing-meta-down)))
+	(and (typst-ts-editing-grid--at-point-p)
+             (typst-ts-editing-grid-cell--at-point-p)
+             '("Table/Grid"
+               ("Move Cell Up" . typst-ts-editing-meta-up)
+               ("Move Cell Down" . typst-ts-editing-meta-down)
+               ("Move Cell Left" . typst-ts-editing-meta-left)
+               ("Move Cell Right" . typst-ts-editing-meta-right)
+               ("Move Row Up" . typst-ts-editing-grid-row-up)
+               ("Move Row Down" . typst-ts-editing-grid-row-down)))
+	(and (treesit-parent-until
+              (treesit-node-at pos 'typst)
+              (lambda (node) (equal (treesit-node-type node) "raw_blck"))
+              t)
+             '("Code Block" ("Edit Code Block" . typst-ts-edit-indirect)))
+	(and (get-text-property pos 'my-typst-url)
+             '("Link" ("Follow Link" . typst-ts-mc-open-at-point)))
+	(and region
+             (not buffer-read-only)
+             '("Justify"
+               ("Justify" . my-typst-justify)
+               ("Center" . my-typst-center))))))))
 
 (defun my-typst-context-menu (menu click)
   "Add submenus to MENU for the Typst elements at CLICK."
@@ -2505,7 +2506,7 @@ Return nil unless every line of the body is a pipe table row."
   (save-excursion
     (back-to-indentation)
     (unless (eolp)
-      (not (treesit-parent-until\
+      (not (treesit-parent-until
             (treesit-node-at (point) 'typst)
             (lambda (node)
               (pcase (treesit-node-type node)
@@ -3586,7 +3587,10 @@ effect without a restart."
   (set-default symbol value)
   (setenv "JAVA_HOME" value)
   (setq my-jdtls-settings `(:java (:home ,value)))
-  (setq-default eglot-workspace-configuration my-jdtls-settings))
+  (setq-default eglot-workspace-configuration
+                (plist-put (and (default-boundp 'eglot-workspace-configuration)
+                                (default-value 'eglot-workspace-configuration))
+                           :java (plist-get my-jdtls-settings :java))))
 
 (defcustom my-java-home
   (expand-file-name "~/.jenv/versions/21.0")
@@ -4706,9 +4710,9 @@ does not use."
 ;; Load all of my custom imenu extensions.
 (use-package ilist-plus
   ;; For local test/dev when turned on.
-  :load-path "~/dev/ilist-plus/"
+  ;;  :load-path "~/dev/ilist-plus/"
 
-  ;;:vc (:url "https://github.com/benleis1/ilist-plus")
+  :vc (:url "https://github.com/benleis1/ilist-plus")
   ;; A :load-path copy gets no autoloads, so declare the commands here.
   :commands (ilist-plus-mode ilist-plus-toggle)
   ;; Idle load instead of at startup; saves ~16 ms.
