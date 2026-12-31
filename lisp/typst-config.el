@@ -35,10 +35,12 @@
 ;; Run once interactively via M-x treesit-install-language-grammar RET typst RET
 ;; or automate if missing.  Note: My research shows uben0 is the maintainer but there
 ;; is a fork also.
-(unless (treesit-language-available-p 'typst)
-  (add-to-list 'treesit-language-source-alist
-	       '(typst "https://github.com/uben0/tree-sitter-typst"))
-  (treesit-install-language-grammar 'typst))
+(with-eval-after-load 'treesit
+  (when (and (treesit-available-p)
+	     (not (treesit-language-available-p 'typst)))
+    (add-to-list 'treesit-language-source-alist
+		 '(typst "https://github.com/uben0/tree-sitter-typst"))
+    (treesit-install-language-grammar 'typst)))
 
 ;; typst-ts-mode's own imenu is flat and keeps the markup.
 (add-hook 'typst-ts-mode-hook
