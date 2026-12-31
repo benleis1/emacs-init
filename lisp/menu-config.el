@@ -70,6 +70,7 @@
 ;; * `consult-recent-file' missing: the stock Open Recent submenu stays.
 ;; * `consult-buffer' missing: Switch to Buffer uses `switch-to-buffer'.
 ;; * `consult-ripgrep' missing: Search in Files, Grep and project search stay stock.
+;; * `consult-info' missing: the Help menu's manual search entry is hidden.
 ;; * `ghostel' missing: no terminal entry is added (the stock Shell Commands submenu remains).
 ;;
 ;; Each piece is a separate function so it can be disabled by not calling it.  `my-menu-config'
@@ -97,12 +98,26 @@ otherwise call it interactively."
 
 ;;; Help
 
+(defvar consult-preview-key)
+(declare-function consult-info "consult-info")
+
+(defun my-menu-consult-info-emacs-elisp ()
+  "Search the Emacs and Elisp manuals with live previews."
+  (interactive)
+  ;; Load first, or consult's deferred config resets the key mid-command.
+  (require 'consult)
+  (let ((consult-preview-key 'any))
+    (consult-info "emacs" "elisp")))
+
 (easy-menu-define my-help-menu nil
   "Replacement for the stock Help menu."
   '("Help"
     ["Open the Emacs Manual" my-menu-emacs-manual-in-new-frame
      :help "Show the Emacs manual in a new frame"]
-    ("Search Documentation"
+    ["Search Emacs and Elisp Manuals…" my-menu-consult-info-emacs-elisp
+     :visible (fboundp 'consult-info)
+     :help "Full text search of both manuals with live previews"]
+    ("Extended Search"
      ["Emacs Terminology" search-emacs-glossary
       :help "Display the Glossary section of the Emacs manual"]
      ["Look Up Subject in User Manual…" emacs-index-search

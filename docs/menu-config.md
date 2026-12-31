@@ -153,7 +153,7 @@ otherwise call it interactively."
   '("Help"
     ["Open the Emacs Manual" my-menu-emacs-manual-in-new-frame
      :help "Show the Emacs manual in a new frame"]
-    ("Search Documentation"
+    ("Extended Search"
      ["Emacs Terminology" search-emacs-glossary
       :help "Display the Glossary section of the Emacs manual"]
      ["Look Up Subject in User Manual…" emacs-index-search

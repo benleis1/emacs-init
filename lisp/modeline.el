@@ -347,7 +347,8 @@ rather than at position 0."
 
 (defcustom my-modeline-dedicated-window-modes
   '((flymake-diagnostics-buffer-mode . t) (messages-buffer-mode . nil)
-    (emacs-lisp-compilation-mode . t) (help-mode . t) (occur-mode . t) (ilist-plus-major-mode . t) (my-weather-mode . t) (pdf-view-mode . t))
+    (emacs-lisp-compilation-mode . t) (help-mode . t) (occur-mode . t) (ilist-plus-major-mode . t)
+    (my-weather-mode . t) (pdf-view-mode . t) (xwidget-webkit-mode . t))
   "Major modes whose buffers get a click-to-close mode-line/header-line.
 Each entry is (MODE . KILL): KILL non-nil kills the buffer when the
 window is closed, nil just closes the window.  KILL may also be a
@@ -663,7 +664,7 @@ Driven by the CPU sampler so no extra timer is needed."
   "Switch to a ghostel terminal on the EVENT's window.
 Prefer terminals waiting for input, else busy ones.  Prompt for which if
 there are more than one.  Switch to the tab-plus view the terminal
-belongs to first."
+belongs to first, and dismiss its notification."
   (interactive "e")
   (let ((waiting (or (my-modeline--ghostel-buffers-where 'my-ghostel-input-needed)
                      (my-modeline--ghostel-buffers-where 'ghostel--command-running))))
@@ -680,7 +681,10 @@ belongs to first."
             (tab-plus-switch-view-by-name (tab-plus-view-name view)))
           (if-let* ((win (and switched (get-buffer-window buffer))))
 	      (select-window win)
-            (switch-to-buffer buffer)))))))
+            (switch-to-buffer buffer)))
+        (when (buffer-local-value 'my-ghostel-input-needed buffer)
+          (with-current-buffer buffer
+            (my-ghostel--set-input-needed nil)))))))
 
 (defvar my-modeline-ghostel-waiting-map
   (my-modeline-mouse-map '((mouse-1 . my-modeline-switch-to-waiting-terminal))))
@@ -689,7 +693,7 @@ belongs to first."
   "Define the ghostel segment.
 A keyboard while any ghostel terminal waits for input, else a
 spinner while any is running a command (per its OSC 133 shell
-integration). The tooltip lists the matching buffers.
+integration). The tooltip lists the matching buffers and messages.
 Only shown in the selected window."
   (let ((waiting (my-modeline--ghostel-buffers-where 'my-ghostel-input-needed))
         (busy (my-modeline--ghostel-buffers-where 'ghostel--command-running)))
@@ -700,8 +704,12 @@ Only shown in the selected window."
 			      #'identity
 			      (delq nil
                                     (list (and waiting
-					       (concat "Terminals waiting for input (mouse-1: switch):\n"
-						       (mapconcat #'buffer-name waiting "\n")))
+					       (concat "Terminals waiting for input (mouse-1: switch and dismiss):\n"
+						       (mapconcat
+							(lambda (buf)
+							  (format "%s\n  %s" (buffer-name buf)
+								  (buffer-local-value 'my-ghostel-input-needed buf)))
+							waiting "\n")))
                                           (and busy
 					       (concat "Busy terminals" (unless waiting " (mouse-1: switch)") ":\n"
 						       (mapconcat #'buffer-name busy "\n")))))

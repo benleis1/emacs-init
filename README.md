@@ -130,6 +130,7 @@ emacs='emacsclient -t -s default --alternate-editor='
 ## Major areas configured
 - Markdown
 - Org
+- Typst
 - Java
 - Ediff
 - Python (partly)
@@ -166,6 +167,7 @@ emacs-root/
 │   ├── dape-java.el
 │   ├── config-diagnostics.el
 │   ├── speedbar-config.el
+│   ├── typst-config.el
 │   ├── weather-dash.el
 │   └── local.el              (optional, yours, not in the repo)
 └── tests/                    (ERT tests, not installed)
@@ -179,6 +181,7 @@ settings.
   * `modeline.el` - the custom mode line (see [doc](./docs/modeline.md)).
   * `menu-config.el` - menu bar reorganization (Help, Edit and Text menus) adapted from anju.
   * `dape-java.el` - Java debugging and JUnit test support on top of dape and jdtls.
+  * `typst-config.el` - Typst markup hiding, overlays, editing commands and preview helpers.
   * `config-diagnostics.el` - `my-config-diagnostics`, which also runs standalone from install.sh.
   * `weather-dash.el` - a currently under development weather dashboard.
   * `*-theme.el` - hand written themes such as `modus-vivendi-matrix`.
@@ -325,6 +328,7 @@ Further writeups live in the docs directory:
 - [Global key bindings](#global-key-bindings)
 - [flyspell config](#flyspell-config)
   - [my-flyspell-prog-mode](#my-flyspell-prog-mode)
+  - [my-ispell-sync-run-together](#my-ispell-sync-run-together)
   - [flyspell-on-for-buffer-type](#flyspell-on-for-buffer-type)
   - [flyspell-toggle](#flyspell-toggle)
   - [my-flyspell-defer-enable](#my-flyspell-defer-enable)
@@ -347,6 +351,7 @@ Further writeups live in the docs directory:
   - [my-markdown-frontmatter-bounds](#my-markdown-frontmatter-bounds)
   - [my-markdown-tags-line-value-start](#my-markdown-tags-line-value-start)
   - [my-markdown-tags-capf](#my-markdown-tags-capf)
+- [typst mode](#typst-mode)
 - [Appt setup](#appt-setup)
   - [my-org-agenda-to-appt](#my-org-agenda-to-appt)
   - [my-appt-mode-line-intensity](#my-appt-mode-line-intensity)
@@ -437,6 +442,10 @@ Further writeups live in the docs directory:
 - [Snippets](#snippets)
 - [Wikimode](#wikimode)
 - [Consult navigation package](#consult-navigation-package)
+  - [my-consult-info--index-p](#my-consult-info--index-p)
+  - [my-consult-info--follow-index](#my-consult-info--follow-index)
+  - [my-consult-info--index-first](#my-consult-info--index-first)
+  - [my-consult-info--group](#my-consult-info--group)
 - [Configure builtin completion code in emacs 31.](#configure-builtin-completion-code-in-emacs-31)
 - [ERC](#erc)
   - [my-erc-return](#my-erc-return)
@@ -666,8 +675,19 @@ Tooltips are set to 1.3 for readability
   ;; Leave cursor-type alone; don't let mixed-pitch swap it to a bar cursor.
   (setq mixed-pitch-variable-pitch-cursor nil)
 
+  :config
+  (dolist (face '(typst-ts-markup-raw-indicator-face
+                  typst-ts-markup-raw-blob-face
+                  typst-ts-markup-rawblock-indicator-face
+                  typst-ts-markup-rawblock-lang-face
+                  typst-ts-markup-rawblock-blob-face
+                  typst-ts-markup-rawspan-indicator-face
+                  typst-ts-markup-rawspan-blob-face))
+    (add-to-list 'mixed-pitch-fixed-pitch-faces face))
+
   :hook ((org-mode . mixed-pitch-mode)
-	 (markdown-mode . mixed-pitch-mode)))
+	 (markdown-mode . mixed-pitch-mode)
+	 (typst-ts-mode . mixed-pitch-mode)))
 
 (my-profile-mark "modus theme configuration")
 ```
@@ -1360,11 +1380,19 @@ Brief pulse/highlight for various motions
   ;; is costly. Do it once, before the global mode is enabled below.
   (setq pulsar-resolve-pulse-function-aliases nil)
   :config
+
+  ;; I need something flashier to attract my attention
+  (defface flashier-pulsar
+    '((t (:background "#3b82f6" :foreground "#ffffff" :weight bold)))
+    "Face with a semi-bright blue background."
+    :group 'environment)
+
   (pulsar-resolve-function-aliases)
   (pulsar-global-mode 1)
   (setq pulsar-delay .1)
   (setq pulsar-iterations 15)
-  (setq pulsar-face 'pulsar-cyan)
+  ;;  (setq pulsar-face 'pulsar-cyan)
+  (setq pulsar-face 'flashier-pulsar)
   (setq pulsar-region-face 'pulsar-yellow)
   (setq pulsar-highlight-face 'pulsar-magenta)
   ;; explicit pulse needed because clicking on an entry in ilist is just a push-button and that's too
@@ -1616,18 +1644,39 @@ typically via right-click context menus.
   (flyspell-prog-mode))
 ```
 
+## my-ispell-sync-run-together
+>Match aspell's run-together option to this buffer before checking STRING.
+
+All buffers share one aspell process, so the flag it was started with would
+otherwise apply everywhere.  `$$cs' changes it on the fly and prints nothing.
+The last value sent is cached on the process, so a restart clears it.
+```
+(defun my-ispell-sync-run-together (string)
+  "Match aspell's run-together option to this buffer before checking STRING."
+  (when (and (bound-and-true-p ispell-really-aspell)
+             (processp ispell-process)
+             (string-prefix-p "^" string))
+    (let ((value (if (member "--run-together" ispell-extra-args) "true" "false")))
+      (unless (equal value (process-get ispell-process 'my-run-together))
+        (ispell-send-string (format "$$cs run-together,%s\n" value))
+        (process-put ispell-process 'my-run-together value)))))
+
+(with-eval-after-load 'ispell
+  (advice-add 'ispell-send-string :before #'my-ispell-sync-run-together))
+```
+
 ## flyspell-on-for-buffer-type
 >Enable Flyspell appropriately for the major mode of the current buffer.
 Uses `flyspell-prog-mode' for modes derived from `prog-mode', so only
 strings and comments get checked.  All other buffers get `flyspell-mode'
-to check all text.  If flyspell is already enabled, does nothing.
+to check all text.
 
 ```
 (defun flyspell-on-for-buffer-type ()
   "Enable Flyspell appropriately for the major mode of the current buffer.
 Uses `flyspell-prog-mode' for modes derived from `prog-mode', so only
 strings and comments get checked.  All other buffers get `flyspell-mode'
-to check all text.  If flyspell is already enabled, does nothing."
+to check all text."
   (interactive)
   (if (not (symbol-value flyspell-mode)) ; if not already on
       (progn
@@ -2082,6 +2131,93 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
 
 (add-hook 'markdown-mode-hook
           (lambda () (add-hook 'completion-at-point-functions #'my-markdown-tags-capf nil t)))
+
+(my-profile-mark "typst mode")
+```
+# typst mode
+I am currently evaluating how much I want to use typst. Previews are live
+via typst-preview, which drives `tinymist preview'.
+
+```
+(use-package typst-preview
+  :ensure t
+  :commands (typst-preview-mode typst-preview-connected-p)
+  :custom
+  (typst-preview-browser "xwidget")
+  :config
+  (advice-add 'typst-preview--connect-browser :around
+              #'my-typst-preview-beside-source)
+  ;; Jumps from a preview click arrive over a websocket, so pulsar misses them.
+  (advice-add 'typst-preview--goto-file-position :after
+              (lambda (&rest _) (pulsar-pulse-line))))
+
+(use-package typst-ts-mode
+  :ensure t
+  :mode "\\.typ\\'"
+  :hook ((typst-ts-mode . my-typst-hide-markers-setup)
+         (typst-ts-mode . eglot-ensure))
+  :custom
+  (typst-ts-preview-function #'my-typst-live-preview)
+  ;; Per-level header faces; must be set before the package loads.
+  (typst-ts-markup-header-same-height nil)
+  :config
+
+  ;; Reduce the default scaling a bit.
+  (setq typst-ts-markup-header-scale '(1.5 1.3 1.2 1.1 1.0 1.0))
+
+  ;; Color headers per level like markdown, with small muted "=" markers.
+  (cl-loop for height in typst-ts-markup-header-scale
+           for n from 1
+           do (custom-set-faces
+               `(,(intern (format "typst-ts-markup-header-face-%d" n))
+                 ((t :inherit ,(intern (format "outline-%d" n))
+                     :weight bold :height ,height)))
+               `(,(intern (format "typst-ts-markup-header-indicator-face-%d" n))
+                 ((t :inherit shadow)))))
+  ;; Give embedded code the same background as markdown-mode.
+  (require 'markdown-mode)
+  (cl-loop for (face extend) in '((rawblock-indicator t)
+                                  (rawblock-lang t)
+                                  (rawblock-blob t)
+                                  (rawspan-indicator nil)
+                                  (rawspan-blob nil))
+           for name = (intern (format "typst-ts-markup-%s-face" face))
+           for base = (if (eq face 'rawblock-lang)
+                          'font-lock-type-face
+                        'shadow)
+           do (custom-set-faces
+               `(,name ((t :inherit (,base markdown-code-face)
+                           :extend ,extend)))))
+
+  (easy-menu-add-item
+   typst-ts-mode-menu nil
+   '("Show & Hide"
+     ["Toggle Markup Hiding" my-typst-toggle-markup-hiding
+      :style toggle
+      :selected my-typst-hide-markup]
+     ["Toggle Inline Images" my-typst-toggle-inline-images
+      :style toggle
+      :selected my-typst-inline-images]
+     ["Toggle Footnote Window" my-typst-toggle-footnote-window
+      :style toggle
+      :selected my-typst-footnote-window]
+     ["Keep Tables Rendered at Point" my-typst-toggle-keep-tables
+      :style toggle
+      :selected my-typst-keep-tables]))
+  (easy-menu-add-item
+   typst-ts-mode-menu nil
+   '("Justify"
+     ["Justify" my-typst-justify :active (not buffer-read-only)]
+     ["Center" my-typst-center :active (not buffer-read-only)]
+     "--"
+     ["Justify Document" my-typst-justify-document
+      :active (not buffer-read-only)])
+   "Show & Hide")
+
+  (with-eval-after-load 'eglot
+    (add-to-list 'eglot-server-programs '(typst-ts-mode . ("tinymist")))))
+
+(require 'typst-config)
 
 (my-profile-mark "Appt setup")
 ```
@@ -2798,7 +2934,7 @@ export PROMPT_COMMAND=interal-set-window-title
 
 ```
 (defvar-local my-ghostel-input-needed nil
-  "Non-nil when the terminal sent a notification and no input has followed.")
+  "Text of a terminal notification not yet dismissed or followed by input.")
 
 (use-package ghostel
   :ensure t
@@ -2816,7 +2952,8 @@ export PROMPT_COMMAND=interal-set-window-title
       (tab-line-force-update t)))
 
   (defun my-ghostel-notify (title body)
-    (my-ghostel--set-input-needed t)
+    (my-ghostel--set-input-needed
+     (if (member title '(nil "")) body (format "%s: %s" title body)))
     (ghostel-default-notify title body))
   (setq ghostel-notification-function #'my-ghostel-notify)
 
@@ -3352,7 +3489,10 @@ effect without a restart."
   (set-default symbol value)
   (setenv "JAVA_HOME" value)
   (setq my-jdtls-settings `(:java (:home ,value)))
-  (setq-default eglot-workspace-configuration my-jdtls-settings))
+  (setq-default eglot-workspace-configuration
+                (plist-put (and (default-boundp 'eglot-workspace-configuration)
+                                (default-value 'eglot-workspace-configuration))
+                           :java (plist-get my-jdtls-settings :java))))
 
 (defcustom my-java-home
   (expand-file-name "~/.jenv/versions/21.0")
@@ -4717,9 +4857,9 @@ Load all of my custom imenu extensions.
 ```
 (use-package ilist-plus
   ;; For local test/dev when turned on.
-  :load-path "~/dev/ilist-plus/"
+  ;;  :load-path "~/dev/ilist-plus/"
 
-  ;;:vc (:url "https://github.com/benleis1/ilist-plus")
+  :vc (:url "https://github.com/benleis1/ilist-plus")
   ;; A :load-path copy gets no autoloads, so declare the commands here.
   :commands (ilist-plus-mode ilist-plus-toggle)
   ;; Idle load instead of at startup; saves ~16 ms.
@@ -5329,6 +5469,98 @@ No key binding for now.
                    collect src
                    when (eq src 'consult-source-buffer)
                    collect 'my-consult-source-ghostel))))
+```
+
+## my-consult-info--index-p
+>Return non-nil if CAND comes from an index node.
+
+`consult-info': list hits from index nodes first, under one "Index" heading.
+```
+(defun my-consult-info--index-p (cand)
+  "Return non-nil if CAND comes from an index node."
+  (let ((case-fold-search nil))
+    (string-match-p "\\<Index\\'" (car (get-text-property 0 'consult--info cand)))))
+
+(defvar my-consult-info--buffers nil
+  "Manual buffers of the current `consult-info' session.")
+```
+
+## my-consult-info--follow-index
+>Redirect POSITION from an index entry to the place it points to.
+Return POSITION unchanged if it is not on a followable index entry.
+
+```
+(defun my-consult-info--follow-index (position)
+  "Redirect POSITION from an index entry to the place it points to.
+Return POSITION unchanged if it is not on a followable index entry."
+  (pcase position
+    (`(,_matches ,_dest ,node ,bol ,buf)
+     (or (and (string-match "\\`\\(([^)]+)\\).*\\<Index\\'" node)
+              (let ((manual (match-string 1 node))
+                    target line)
+                (with-current-buffer buf
+                  (save-excursion
+                    (save-restriction
+                      (widen)
+                      (goto-char bol)
+                      (end-of-line)
+                      ;; Long entries wrap, so BOL may be their second line.
+                      (when (and (re-search-backward "^\\* " nil t)
+                                 (or (looking-at "\\* +\\([^:\n]+\\)::")
+                                     (looking-at "\\* +[^\n]*:[ \t\n]+\\([^\n]*\\)\\.\\(?:[ \t\n]*(line +\\([0-9]+\\))\\)?"))
+                                 (>= (match-end 0) bol))
+                        (setq target (match-string-no-properties 1)
+                              line (string-to-number (or (match-string 2) "1")))))))
+                (when target
+                  (cl-loop
+                   with header = (format "^\^_\n.*Node:[ \t]*%s[,\t\n]" (regexp-quote target))
+                   for tbuf in my-consult-info--buffers
+                   thereis
+                   (with-current-buffer tbuf
+                     (save-excursion
+                       (save-restriction
+                         (widen)
+                         (goto-char (point-min))
+                         (when (let ((case-fold-search nil))
+                                 (re-search-forward header nil t))
+                           (goto-char (match-beginning 0))
+                           (forward-line line) ; also skips the ^_ separator
+                           (list nil (point) (concat manual target) (point) tbuf)))))))))
+         position))
+    (_ position)))
+```
+
+## my-consult-info--index-first
+>Call FUN on BUFFERS and INPUT, passing index hits to CALLBACK first.
+
+```
+(defun my-consult-info--index-first (fun buffers input callback)
+  "Call FUN on BUFFERS and INPUT, passing index hits to CALLBACK first."
+  (setq my-consult-info--buffers buffers)
+  (let (index other)
+    (funcall fun buffers input
+             (lambda (cands)
+               (dolist (cand cands)
+                 (if (my-consult-info--index-p cand)
+                     (push cand index)
+                   (push cand other)))))
+    (funcall callback (nconc (nreverse index) (nreverse other)))))
+```
+
+## my-consult-info--group
+>Title index hits "Index", else defer to FUN with CAND and TRANSFORM.
+
+```
+(defun my-consult-info--group (fun cand transform)
+  "Title index hits \"Index\", else defer to FUN with CAND and TRANSFORM."
+  (if (and (not transform) (my-consult-info--index-p cand))
+      "Index"
+    (funcall fun cand transform)))
+
+(with-eval-after-load 'consult-info
+  (advice-add 'consult-info--candidates :around #'my-consult-info--index-first)
+  (advice-add 'consult-info--group :around #'my-consult-info--group)
+  (advice-add 'consult-info--position :filter-return #'my-consult-info--follow-index))
 
 (my-profile-mark "temptemp - try out new builtin completion")
 ```

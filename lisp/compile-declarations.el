@@ -75,11 +75,6 @@
 (declare-function treesit-parent-until "treesit")
 (declare-function treesit-font-lock-rules "treesit")
 (declare-function treesit-font-lock-recompute-features "treesit")
-;; typst
-(declare-function typst-ts-editing-heading--at-point-p "typst-ts-editing")
-(declare-function typst-ts-editing-item--at-point-p "typst-ts-editing")
-(declare-function typst-ts-editing-grid--at-point-p "typst-ts-editing")
-(declare-function typst-ts-editing-grid-cell--at-point-p "typst-ts-editing")
 (declare-function ediff-next-difference "ediff-util")
 (declare-function ediff-previous-difference "ediff-util")
 (declare-function ediff-setup-windows-plain "ediff-wind")
