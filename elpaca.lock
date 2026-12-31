@@ -17,16 +17,15 @@
 		   "31.0.0.2" :host gnu :files ("*" (:exclude ".git")) :source
 		   "elpaca-menu-lock-file" :id compat :type git :protocol https :inherit t :depth
 		   treeless :ref "1f3d7596173cf2851d3c4181b15d6c3573a38252"))
- (cond-let
-   :source "elpaca-menu-lock-file" :recipe
-   (:package "cond-let" :fetcher github :repo "tarsius/cond-let" :files
-	     ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
-	      "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info" "docs/*.texi"
-	      "docs/*.texinfo"
-	      (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el" "LICENSE"
-			"README*" "*-pkg.el"))
-	     :source "elpaca-menu-lock-file" :id cond-let :type git :protocol https :inherit t
-	     :depth treeless :ref "c48600dfab6372670225f046cace263700c78eab"))
+ (cond-let :source "elpaca-menu-lock-file" :recipe
+	   (:package "cond-let" :fetcher github :repo "tarsius/cond-let" :files
+		     ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
+		      "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info"
+		      "docs/*.texi" "docs/*.texinfo"
+		      (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el"
+				"LICENSE" "README*" "*-pkg.el"))
+		     :source "elpaca-menu-lock-file" :id cond-let :type git :protocol https :inherit
+		     t :depth treeless :ref "c48600dfab6372670225f046cace263700c78eab"))
  (consult :source "elpaca-menu-lock-file" :recipe
 	  (:package "consult" :repo "minad/consult" :fetcher github :files
 		    ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
@@ -77,9 +76,8 @@
 		      :inherit t :depth treeless :ref "e1f617607a5f0692b398365dcd8412ba1e98ccb3"))
  (elpaca :source
    "elpaca-menu-lock-file" :recipe
-   (:source "User Declaration" :package "elpaca" :id elpaca :repo
-	    "https://github.com/progfolio/elpaca.git" :ref
-	    "c16559abef25f0210b36dc1c789d2632d1b39d7f" :depth 1 :inherit ignore :files
+   (:source "Init file" :package "elpaca" :id elpaca :repo "https://github.com/progfolio/elpaca.git"
+	    :ref "c16559abef25f0210b36dc1c789d2632d1b39d7f" :depth 1 :inherit ignore :files
 	    (:defaults "elpaca-test.el" (:exclude "extensions")) :build (:not elpaca-activate) :type
 	    git :protocol https))
  (elpaca-use-package :source "elpaca-menu-lock-file" :recipe
@@ -126,6 +124,10 @@
 		    (:defaults "etc" "src" "vendor" "build.zig" "build.zig.zon" "symbols.map")
 		    :source "elpaca-menu-lock-file" :id ghostel :type git :protocol https :inherit t
 		    :depth treeless :ref "037378b44ceedf1c8bf15e365fc62c7f5c92363d"))
+ (ilist-plus :source "elpaca-menu-lock-file" :recipe
+	     (:source "Init file" :package "ilist-plus" :id ilist-plus :repo
+		      "https://github.com/benleis1/ilist-plus" :type git :protocol https :inherit t
+		      :depth treeless :ref "5cf7e0d74b7a7d750ec74452d12acf5f6e23b48f"))
  (llama :source "elpaca-menu-lock-file" :recipe
 	(:package "llama" :fetcher github :repo "tarsius/llama" :files ("llama.el" ".dir-locals.el")
 		  :source "elpaca-menu-lock-file" :id llama :type git :protocol https :inherit t
@@ -268,11 +270,6 @@
 				    "LICENSE" "README*" "*-pkg.el"))
 			 :source "elpaca-menu-lock-file" :id org-timegrid :type git :protocol https
 			 :inherit t :depth treeless :ref "c87123236578671022b72a09a964c3da33dd48f8"))
- (pdf-tools :source "elpaca-menu-lock-file" :recipe
-	    (:package "pdf-tools" :fetcher github :repo "vedang/pdf-tools" :files
-		      (:defaults "Makefile" "server") :source "elpaca-menu-lock-file" :id pdf-tools
-		      :host github :type git :protocol https :inherit t :depth treeless :ref
-		      "365f88238f46f9b1425685562105881800f10386"))
  (pulsar :source "elpaca-menu-lock-file" :recipe
 	 (:package "pulsar" :repo ("https://github.com/protesilaos/pulsar" . "pulsar") :tar "1.4.1"
 		   :host gnu :files ("*" (:exclude ".git" "COPYING" "doclicense.texi")) :source
@@ -319,15 +316,6 @@
 	   (:source "elpaca-menu-lock-file" :package "tab-plus" :id tab-plus :host github :repo
 		    "benleis1/tab-plus" :files (:defaults "*.png") :type git :protocol https
 		    :inherit t :depth treeless :ref "d60dbf688d91e434026d880a2c4d38326cf65cb8"))
- (tablist :source "elpaca-menu-lock-file" :recipe
-	  (:package "tablist" :fetcher github :repo "emacsorphanage/tablist" :files
-		    ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
-		     "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info" "docs/*.texi"
-		     "docs/*.texinfo"
-		     (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el"
-			       "LICENSE" "README*" "*-pkg.el"))
-		    :source "elpaca-menu-lock-file" :id tablist :type git :protocol https :inherit t
-		    :depth treeless :ref "01f065e387ffe6b7a41f180f257cd12551c7a9c2"))
  (transient :source "elpaca-menu-lock-file" :recipe
 	    (:package "transient" :fetcher github :repo "magit/transient" :files
 		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
@@ -342,6 +330,15 @@
 			 :tar "0.2.1" :host nongnu :files ("*" (:exclude ".git")) :source
 			 "elpaca-menu-lock-file" :id treesit-fold :type git :protocol https :inherit
 			 t :depth treeless :ref "cc1003b730a3167b972cc8400dffe19be7988fc7"))
+ (typst-preview :source "elpaca-menu-lock-file" :recipe
+		(:package "typst-preview" :fetcher github :repo "havarddj/typst-preview.el" :files
+			  ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir"
+			   "doc/*.info" "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir"
+			   "docs/*.info" "docs/*.texi" "docs/*.texinfo"
+			   (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el"
+				     "LICENSE" "README*" "*-pkg.el"))
+			  :source "MELPA" :id typst-preview :type git :protocol https :inherit t
+			  :depth treeless :ref "c26dfde94c5c51cce61566b1d9f2b32fb6cb53d7"))
  (typst-ts-mode :source "elpaca-menu-lock-file" :recipe
 		(:package "typst-ts-mode" :repo
 			  ("https://codeberg.org/meow_king/typst-ts-mode" . "typst-ts-mode") :tar
@@ -366,20 +363,28 @@
 	  (:package "vertico" :repo "minad/vertico" :files (:defaults "extensions/vertico-*.el")
 		    :fetcher github :source "elpaca-menu-lock-file" :id vertico :type git :protocol
 		    https :inherit t :depth treeless :ref "be96000c2b0b3501723291b3721ceba12f784dcd"))
+ (websocket :source "elpaca-menu-lock-file" :recipe
+	    (:package "websocket" :repo "ahyatt/emacs-websocket" :fetcher github :files
+		      ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
+		       "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info"
+		       "docs/*.texi" "docs/*.texinfo"
+		       (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el"
+				 "LICENSE" "README*" "*-pkg.el"))
+		      :source "MELPA" :id websocket :type git :protocol https :inherit t :depth
+		      treeless :ref "7fb3686dd02aed5bd52bc847ef26a4346f149456"))
  (wikimode :source "elpaca-menu-lock-file" :recipe
 	   (:source "elpaca-menu-lock-file" :package "wikimode" :id wikimode :repo
 		    "https://github.com/benleis1/wikimode" :type git :protocol https :inherit t
 		    :depth treeless :ref "b2e346e1de547d8a65715b1727234b305b81bce6"))
- (with-editor :source "elpaca-menu-lock-file"
-   :recipe
-   (:package "with-editor" :fetcher github :repo "magit/with-editor" :files
-	     ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
-	      "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info" "docs/*.texi"
-	      "docs/*.texinfo"
-	      (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el" "LICENSE"
-			"README*" "*-pkg.el"))
-	     :source "elpaca-menu-lock-file" :id with-editor :type git :protocol https :inherit t
-	     :depth treeless :ref "a1f92a26e53033ec58e1d2ce9b132da7ebae816e"))
+ (with-editor :source "elpaca-menu-lock-file" :recipe
+	      (:package "with-editor" :fetcher github :repo "magit/with-editor" :files
+			("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
+			 "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info"
+			 "docs/*.texi" "docs/*.texinfo"
+			 (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el"
+				   "LICENSE" "README*" "*-pkg.el"))
+			:source "elpaca-menu-lock-file" :id with-editor :type git :protocol https
+			:inherit t :depth treeless :ref "a1f92a26e53033ec58e1d2ce9b132da7ebae816e"))
  (yasnippet :source "elpaca-menu-lock-file" :recipe
 	    (:package "yasnippet" :fetcher github :repo "joaotavora/yasnippet" :files
 		      (:defaults ("doc" "doc/*.org")) :source "elpaca-menu-lock-file" :id yasnippet
