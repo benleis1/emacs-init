@@ -16,6 +16,7 @@
 (defvar treesit-font-lock-settings)
 (defvar typst-preview-browser)
 (defvar typst-preview--local-master)
+(declare-function font-info "font")
 (declare-function treesit-buffer-root-node "treesit")
 (declare-function treesit-node-children "treesit")
 (declare-function treesit-node-at "treesit")
