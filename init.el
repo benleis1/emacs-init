@@ -130,6 +130,7 @@
 ;; ## Major areas configured
 ;; - Markdown
 ;; - Org
+;; - Typst
 ;; - Java
 ;; - Ediff
 ;; - Python (partly)
@@ -166,6 +167,7 @@
 ;; │   ├── dape-java.el
 ;; │   ├── config-diagnostics.el
 ;; │   ├── speedbar-config.el
+;; │   ├── typst-config.el
 ;; │   ├── weather-dash.el
 ;; │   └── local.el              (optional, yours, not in the repo)
 ;; └── tests/                    (ERT tests, not installed)
@@ -179,6 +181,7 @@
 ;;   * `modeline.el` - the custom mode line (see [doc](./docs/modeline.md)).
 ;;   * `menu-config.el` - menu bar reorganization (Help, Edit and Text menus) adapted from anju.
 ;;   * `dape-java.el` - Java debugging and JUnit test support on top of dape and jdtls.
+;;   * `typst-config.el` - Typst markup hiding, overlays, editing commands and preview helpers.
 ;;   * `config-diagnostics.el` - `my-config-diagnostics`, which also runs standalone from install.sh.
 ;;   * `weather-dash.el` - a currently under development weather dashboard.
 ;;   * `*-theme.el` - hand written themes such as `modus-vivendi-matrix`.
@@ -467,8 +470,19 @@
   ;; Leave cursor-type alone; don't let mixed-pitch swap it to a bar cursor.
   (setq mixed-pitch-variable-pitch-cursor nil)
 
+  :config
+  (dolist (face '(typst-ts-markup-raw-indicator-face
+                  typst-ts-markup-raw-blob-face
+                  typst-ts-markup-rawblock-indicator-face
+                  typst-ts-markup-rawblock-lang-face
+                  typst-ts-markup-rawblock-blob-face
+                  typst-ts-markup-rawspan-indicator-face
+                  typst-ts-markup-rawspan-blob-face))
+    (add-to-list 'mixed-pitch-fixed-pitch-faces face))
+
   :hook ((org-mode . mixed-pitch-mode)
-	 (markdown-mode . mixed-pitch-mode)))
+	 (markdown-mode . mixed-pitch-mode)
+	 (typst-ts-mode . mixed-pitch-mode)))
 
 (my-profile-mark "modus theme configuration")
 ;;; Modus theme configuration.
@@ -1040,11 +1054,19 @@ Customize the thresholds via `my-max-auto-revert-size'."
   ;; is costly. Do it once, before the global mode is enabled below.
   (setq pulsar-resolve-pulse-function-aliases nil)
   :config
+
+  ;; I need something flashier to attract my attention
+  (defface flashier-pulsar
+    '((t (:background "#3b82f6" :foreground "#ffffff" :weight bold)))
+    "Face with a semi-bright blue background."
+    :group 'environment)
+
   (pulsar-resolve-function-aliases)
   (pulsar-global-mode 1)
   (setq pulsar-delay .1)
   (setq pulsar-iterations 15)
-  (setq pulsar-face 'pulsar-cyan)
+  ;;  (setq pulsar-face 'pulsar-cyan)
+  (setq pulsar-face 'flashier-pulsar)
   (setq pulsar-region-face 'pulsar-yellow)
   (setq pulsar-highlight-face 'pulsar-magenta)
   ;; explicit pulse needed because clicking on an entry in ilist is just a push-button and that's too
@@ -1612,19 +1634,89 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
 
 (my-profile-mark "typst mode")
 ;;; typst mode
+;; I am currently evaluating how much I want to use typst. Previews are live
+;; via typst-preview, which drives `tinymist preview'.
 
-;; typst-ts-mode gives newline comment-end syntax, so refill's backward skip
-;; over whitespace stops short and the fill deletes a just-typed space.
-(defun my-typst-refill-keep-space (fn &rest args)
-  "Call FN with ARGS, treating newline as whitespace in Typst buffers."
-  (if (derived-mode-p 'typst-ts-mode)
-      (let ((table (copy-syntax-table (syntax-table))))
-        (modify-syntax-entry ?\n " " table)
-        (with-syntax-table table (apply fn args)))
-    (apply fn args)))
+(use-package typst-preview
+  :ensure t
+  :commands (typst-preview-mode typst-preview-connected-p)
+  :custom
+  (typst-preview-browser "xwidget")
+  :config
+  (advice-add 'typst-preview--connect-browser :around
+              #'my-typst-preview-beside-source)
+  (advice-add 'typst-preview-start :before #'my-typst-preview-forget-dead)
+  ;; Jumps from a preview click arrive over a websocket, so pulsar misses them.
+  (advice-add 'typst-preview--goto-file-position :after
+              (lambda (&rest _) (pulsar-pulse-line))))
 
-(with-eval-after-load 'refill
-  (advice-add 'refill-fill-paragraph-at :around #'my-typst-refill-keep-space))
+(use-package typst-ts-mode
+  :ensure t
+  :mode "\\.typ\\'"
+  :hook ((typst-ts-mode . my-typst-hide-markers-setup)
+         (typst-ts-mode . eglot-ensure))
+  :custom
+  (typst-ts-preview-function #'my-typst-live-preview)
+  ;; Per-level header faces; must be set before the package loads.
+  (typst-ts-markup-header-same-height nil)
+  :config
+
+  ;; Reduce the default scaling a bit.
+  (setq typst-ts-markup-header-scale '(1.5 1.3 1.2 1.1 1.0 1.0))
+
+  ;; Color headers per level like markdown, with small muted "=" markers.
+  (cl-loop for height in typst-ts-markup-header-scale
+           for n from 1
+           do (custom-set-faces
+               `(,(intern (format "typst-ts-markup-header-face-%d" n))
+                 ((t :inherit ,(intern (format "outline-%d" n))
+                     :weight bold :height ,height)))
+               `(,(intern (format "typst-ts-markup-header-indicator-face-%d" n))
+                 ((t :inherit shadow)))))
+  ;; Give embedded code the same background as markdown-mode.
+  (require 'markdown-mode)
+  (cl-loop for (face extend) in '((rawblock-indicator t)
+                                  (rawblock-lang t)
+                                  (rawblock-blob t)
+                                  (rawspan-indicator nil)
+                                  (rawspan-blob nil))
+           for name = (intern (format "typst-ts-markup-%s-face" face))
+           for base = (if (eq face 'rawblock-lang)
+                          'font-lock-type-face
+                        'shadow)
+           do (custom-set-faces
+               `(,name ((t :inherit (,base markdown-code-face)
+                           :extend ,extend)))))
+
+  (easy-menu-add-item
+   typst-ts-mode-menu nil
+   '("Show & Hide"
+     ["Toggle Markup Hiding" my-typst-toggle-markup-hiding
+      :style toggle
+      :selected my-typst-hide-markup]
+     ["Toggle Inline Images" my-typst-toggle-inline-images
+      :style toggle
+      :selected my-typst-inline-images]
+     ["Toggle Footnote Window" my-typst-toggle-footnote-window
+      :style toggle
+      :selected my-typst-footnote-window]
+     ["Keep Tables Rendered at Point" my-typst-toggle-keep-tables
+      :style toggle
+      :selected my-typst-keep-tables]))
+  (easy-menu-add-item
+   typst-ts-mode-menu nil
+   '("Justify"
+     ["Justify" my-typst-justify :active (not buffer-read-only)]
+     ["Center" my-typst-center :active (not buffer-read-only)]
+     "--"
+     ["Justify Document" my-typst-justify-document
+      :active (not buffer-read-only)])
+   "Show & Hide")
+
+  (with-eval-after-load 'eglot
+    (add-to-list 'eglot-server-programs '(typst-ts-mode . ("tinymist")))))
+
+(require 'typst-config)
 
 (my-profile-mark "Appt setup")
 ;;; Appt setup
@@ -2196,7 +2288,7 @@ dismissing the mode-line notice."
 ;; ```
 
 (defvar-local my-ghostel-input-needed nil
-  "Non-nil when the terminal sent a notification and no input has followed.")
+  "Text of a terminal notification not yet dismissed or followed by input.")
 
 (use-package ghostel
   :ensure t
@@ -2214,7 +2306,8 @@ dismissing the mode-line notice."
       (tab-line-force-update t)))
 
   (defun my-ghostel-notify (title body)
-    (my-ghostel--set-input-needed t)
+    (my-ghostel--set-input-needed
+     (if (member title '(nil "")) body (format "%s: %s" title body)))
     (ghostel-default-notify title body))
   (setq ghostel-notification-function #'my-ghostel-notify)
 
@@ -2669,7 +2762,10 @@ effect without a restart."
   (set-default symbol value)
   (setenv "JAVA_HOME" value)
   (setq my-jdtls-settings `(:java (:home ,value)))
-  (setq-default eglot-workspace-configuration my-jdtls-settings))
+  (setq-default eglot-workspace-configuration
+                (plist-put (and (default-boundp 'eglot-workspace-configuration)
+                                (default-value 'eglot-workspace-configuration))
+                           :java (plist-get my-jdtls-settings :java))))
 
 (defcustom my-java-home
   (expand-file-name "~/.jenv/versions/21.0")
@@ -3789,9 +3885,9 @@ does not use."
 ;; Load all of my custom imenu extensions.
 (use-package ilist-plus
   ;; For local test/dev when turned on.
-  :load-path "~/dev/ilist-plus/"
+  ;;  :load-path "~/dev/ilist-plus/"
 
-  ;;:vc (:url "https://github.com/benleis1/ilist-plus")
+  :vc (:url "https://github.com/benleis1/ilist-plus")
   ;; A :load-path copy gets no autoloads, so declare the commands here.
   :commands (ilist-plus-mode ilist-plus-toggle)
   ;; Idle load instead of at startup; saves ~16 ms.
@@ -4297,6 +4393,80 @@ editable field."
                    collect src
                    when (eq src 'consult-source-buffer)
                    collect 'my-consult-source-ghostel))))
+
+;; `consult-info': list hits from index nodes first, under one "Index" heading.
+(defun my-consult-info--index-p (cand)
+  "Return non-nil if CAND comes from an index node."
+  (let ((case-fold-search nil))
+    (string-match-p "\\<Index\\'" (car (get-text-property 0 'consult--info cand)))))
+
+(defvar my-consult-info--buffers nil
+  "Manual buffers of the current `consult-info' session.")
+
+(defun my-consult-info--follow-index (position)
+  "Redirect POSITION from an index entry to the place it points to.
+Return POSITION unchanged if it is not on a followable index entry."
+  (pcase position
+    (`(,_matches ,_dest ,node ,bol ,buf)
+     (or (and (string-match "\\`\\(([^)]+)\\).*\\<Index\\'" node)
+              (let ((manual (match-string 1 node))
+                    target line)
+                (with-current-buffer buf
+                  (save-excursion
+                    (save-restriction
+                      (widen)
+                      (goto-char bol)
+                      (end-of-line)
+                      ;; Long entries wrap, so BOL may be their second line.
+                      (when (and (re-search-backward "^\\* " nil t)
+                                 (or (looking-at "\\* +\\([^:\n]+\\)::")
+                                     (looking-at "\\* +[^\n]*:[ \t\n]+\\([^\n]*\\)\\.\\(?:[ \t\n]*(line +\\([0-9]+\\))\\)?"))
+                                 (>= (match-end 0) bol))
+                        (setq target (match-string-no-properties 1)
+                              line (string-to-number (or (match-string 2) "1")))))))
+                (when target
+                  (cl-loop
+                   with header = (format "^\^_\n.*Node:[ \t]*%s[,\t\n]" (regexp-quote target))
+                   for tbuf in my-consult-info--buffers
+                   thereis
+                   (and
+                    (equal (buffer-local-value 'consult-info--manual tbuf) manual)
+                    (with-current-buffer tbuf
+                      (save-excursion
+                        (save-restriction
+                          (widen)
+                          (goto-char (point-min))
+                          (when (let ((case-fold-search nil))
+                                  (re-search-forward header nil t))
+                            (goto-char (match-beginning 0))
+                            (forward-line line) ; also skips the ^_ separator
+                            (list nil (point) (concat manual target) (point)
+                                  tbuf))))))))))
+         position))
+    (_ position)))
+
+(defun my-consult-info--index-first (fun buffers input callback)
+  "Call FUN on BUFFERS and INPUT, passing index hits to CALLBACK first."
+  (setq my-consult-info--buffers buffers)
+  (let (index other)
+    (funcall fun buffers input
+             (lambda (cands)
+               (dolist (cand cands)
+                 (if (my-consult-info--index-p cand)
+                     (push cand index)
+                   (push cand other)))))
+    (funcall callback (nconc (nreverse index) (nreverse other)))))
+
+(defun my-consult-info--group (fun cand transform)
+  "Title index hits \"Index\", else defer to FUN with CAND and TRANSFORM."
+  (if (and (not transform) (my-consult-info--index-p cand))
+      "Index"
+    (funcall fun cand transform)))
+
+(with-eval-after-load 'consult-info
+  (advice-add 'consult-info--candidates :around #'my-consult-info--index-first)
+  (advice-add 'consult-info--group :around #'my-consult-info--group)
+  (advice-add 'consult-info--position :filter-return #'my-consult-info--follow-index))
 
 (my-profile-mark "temptemp - try out new builtin completion")
 ;;; Configure builtin completion code in emacs 31.
