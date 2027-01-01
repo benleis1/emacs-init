@@ -16,6 +16,7 @@
 (defvar treesit-font-lock-settings)
 (defvar typst-preview-browser)
 (defvar typst-preview--local-master)
+(defvar typst-preview--active-masters)
 (declare-function font-info "font")
 (declare-function treesit-buffer-root-node "treesit")
 (declare-function treesit-node-children "treesit")
@@ -28,6 +29,8 @@
 (declare-function typst-preview-connected-p "typst-preview")
 (declare-function typst-preview--connect-browser "typst-preview")
 (declare-function typst-preview--master-static-host "typst-preview")
+(declare-function typst-preview--master-process "typst-preview")
+(declare-function typst-preview--send-buffer-on-type "typst-preview")
 (declare-function typst-ts-editing-heading--at-point-p "typst-ts-editing")
 (declare-function typst-ts-editing-item--at-point-p "typst-ts-editing")
 (declare-function typst-ts-editing-grid--at-point-p "typst-ts-editing")
@@ -77,6 +80,7 @@
 ;; Overlays for heading numbers and list markers.
 (defvar-local my-typst-overlays nil)
 (defvar-local my-typst-overlay-tick nil)
+(defvar-local my-typst-rebuild-timer nil)
 
 (defun my-typst-add-overlay (beg end property value &optional toggle)
   "Overlay BEG to END, showing VALUE as PROPERTY away from point.
@@ -320,8 +324,7 @@ Return nil when the table cannot be drawn faithfully."
                 (span 1))
             (cond
              ((equal (treesit-node-type node) "comment"))
-             ((or (string-prefix-p ".." text)
-                  (string-match-p "\\`table\\.cell([^)]*rowspan" text))
+             ((string-prefix-p ".." text)
               (throw 'unsupported nil))
              ((equal (treesit-node-type node) "tagged")
               (when (string-match "\\`columns:[ \t\n]*" text)
@@ -341,13 +344,22 @@ Return nil when the table cannot be drawn faithfully."
               (walk (my-typst-call-args node) (equal name "table.header")))
              (t
               (when (equal name "table.cell")
-                (when (string-match "colspan:[ \t\n]*\\([0-9]+\\)" text)
-                  (setq span (string-to-number (match-string 1 text))))
-                (setq node (treesit-node-child node -1 t))
-                (when (equal (treesit-node-type node) "group")
-                  (setq node (treesit-node-child node -1 t))))
+                (let (body)
+                  (dolist (arg (my-typst-call-args node))
+                    (pcase (treesit-node-type arg)
+                      ("comment")
+                      ("tagged"
+                       (let ((tag (treesit-node-text arg t)))
+                         (cond ((string-match-p "\\`rowspan[ \t\n]*:" tag)
+                                (throw 'unsupported nil))
+                               ((string-match
+                                 "\\`colspan:[ \t\n]*\\([0-9]+\\)" tag)
+                                (setq span (string-to-number
+                                            (match-string 1 tag)))))))
+                      (_ (setq body arg))))
+                  (setq node body)))
               (dotimes (i span)
-                (let ((cell (if (> i 0) "" (my-typst-cell-text node))))
+                (let ((cell (if (and node (= i 0)) (my-typst-cell-text node) "")))
                   (if in-header (push cell header) (push cell cells)))))))))
       (when (and (> columns 0) (or header cells))
         (cons columns (cons (nreverse header) (nreverse cells)))))))
@@ -526,7 +538,12 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
 (defun my-typst-delete-footer (footer)
   "Delete the window FOOTER and its buffer."
   (let ((buffer (window-buffer footer)))
-    (ignore-errors (delete-window footer))
+    (if (eq (window-deletable-p footer) t)
+        (delete-window footer)
+      ;; The last window of a frame: hand it back rather than lose the frame.
+      (set-window-dedicated-p footer nil)
+      (set-window-parameter footer 'no-other-window nil)
+      (set-window-parameter footer 'my-typst-source nil))
     (kill-buffer buffer)))
 
 (defun my-typst-update-footer (window)
@@ -563,6 +580,11 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
         (unless (and (window-live-p source)
                      (buffer-local-value 'my-typst-notes (window-buffer source)))
           (my-typst-delete-footer window)))))
+  ;; Commands like `delete-other-windows' leave the footer buffer behind.
+  (dolist (buffer (buffer-list))
+    (when (and (buffer-local-value 'my-typst-footer-buffer buffer)
+               (not (get-buffer-window buffer t)))
+      (kill-buffer buffer)))
   (dolist (window (window-list-1 nil 'nomini t))
     (when (and (window-live-p window)
                (buffer-local-value 'my-typst-notes (window-buffer window)))
@@ -674,11 +696,37 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
     (my-typst-hide-code-fences)
     (my-typst-indent-paragraphs)))
 
-(defun my-typst-reveal-line ()
-  "Show raw markup on the current line and overlays elsewhere."
-  (unless (eql my-typst-overlay-tick (buffer-chars-modified-tick))
+(defun my-typst-stale-p ()
+  "Return non-nil if overlays are wanted and the text changed since built."
+  (and (or my-typst-hide-markup my-typst-inline-images)
+       (not (eql my-typst-overlay-tick (buffer-chars-modified-tick)))))
+
+(defun my-typst-refresh ()
+  "Rebuild stale overlays now, then reveal the current line."
+  (when (my-typst-stale-p)
     (setq my-typst-overlay-tick (buffer-chars-modified-tick))
     (my-typst-rebuild-overlays))
+  (my-typst-apply-reveal))
+
+(defun my-typst-refresh-when-idle (buffer)
+  "Refresh the overlays of BUFFER, if it is still a Typst buffer."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (setq my-typst-rebuild-timer nil)
+      (when (derived-mode-p 'typst-ts-mode)
+        (my-typst-refresh)))))
+
+(defun my-typst-reveal-line ()
+  "Show raw markup on the current line and overlays elsewhere.
+Overlays made stale by editing are rebuilt once Emacs is idle."
+  (when (and (my-typst-stale-p) (not my-typst-rebuild-timer))
+    (setq my-typst-rebuild-timer
+          (run-with-idle-timer 0.2 nil #'my-typst-refresh-when-idle
+                               (current-buffer))))
+  (my-typst-apply-reveal))
+
+(defun my-typst-apply-reveal ()
+  "Hide the overlays touching the current line and show the others."
   (let ((beg (line-beginning-position))
         (end (line-end-position)))
     (move-overlay my-typst-reveal-overlay beg (line-beginning-position 2))
@@ -702,13 +750,13 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
   (if my-typst-hide-markup
       (add-to-invisibility-spec 'my-typst-marker)
     (remove-from-invisibility-spec 'my-typst-marker))
-  (my-typst-reveal-line))
+  (my-typst-refresh))
 
 (defun my-typst-toggle-inline-images ()
   "Toggle inline display of Typst images."
   (interactive)
   (setq my-typst-inline-images (not my-typst-inline-images))
-  (my-typst-reveal-line))
+  (my-typst-refresh))
 
 (defun my-typst-toggle-footnote-window ()
   "Toggle the window listing the visible Typst footnotes."
@@ -721,7 +769,7 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
   "Toggle keeping tables drawn when point is on them."
   (interactive)
   (setq my-typst-keep-tables (not my-typst-keep-tables))
-  (my-typst-reveal-line))
+  (my-typst-refresh))
 
 (defun my-typst-trim-bounds (beg end)
   "Return (BEG . END) without the surrounding whitespace."
@@ -753,6 +801,12 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
       (insert "\n" close)
       (goto-char beg)
       (insert open "\n"))))
+
+(defun my-typst-bracketed-p (node)
+  "Return non-nil if NODE is a [content] block."
+  ;; Section bodies are content nodes too, but have no brackets.
+  (and (equal (treesit-node-type node) "content")
+       (eq (char-after (treesit-node-start node)) ?\[)))
 
 (defun my-typst-justify-blocks ()
   "Return (BEG . END) markers for each justify block."
@@ -810,8 +864,11 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
   (save-excursion
     (save-restriction
       (widen)
-      (goto-char (point-min))
-      (if (re-search-forward "^#set par(justify: true)" nil t)
+      (if (seq-some (pcase-lambda (`(,pos . ,_))
+                      (not (treesit-parent-until
+                            (treesit-node-at pos 'typst)
+                            #'my-typst-bracketed-p t)))
+                    (my-typst-directives "^#set par(\\(justify: true\\))"))
           (message "Document is already justified")
         (goto-char (point-min))
         (insert "#set par(justify: true)\n\n")))))
@@ -823,6 +880,13 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
     (with-current-buffer (window-buffer (posn-window end))
       (when-let* ((url (get-text-property (posn-point end) 'my-typst-url)))
         (browse-url url)))))
+
+(defun my-typst-follow-link-at-point ()
+  "Open the link at point in a browser."
+  (interactive)
+  (if-let* ((url (get-text-property (point) 'my-typst-url)))
+      (browse-url url)
+    (user-error "No link at point")))
 
 (defvar-keymap my-typst-link-map
   "<mouse-2>" #'my-typst-follow-link
@@ -893,7 +957,7 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
               t)
              '("Code Block" ("Edit Code Block" . typst-ts-edit-indirect)))
 	(and (get-text-property pos 'my-typst-url)
-             '("Link" ("Follow Link" . typst-ts-mc-open-at-point)))
+             '("Link" ("Follow Link" . my-typst-follow-link-at-point)))
 	(and region
              (not buffer-read-only)
              '("Justify"
@@ -952,7 +1016,7 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
   (add-hook 'post-command-hook #'my-typst-reveal-line nil t)
   (add-hook 'window-scroll-functions #'my-typst-queue-footers nil t)
   (add-hook 'window-size-change-functions #'my-typst-queue-footers nil t)
-  (my-typst-reveal-line))
+  (my-typst-refresh))
 
 (defun my-typst-live-preview (pdf-file)
   "Show the live preview of the Typst source of PDF-FILE."
@@ -965,11 +1029,38 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
          (typst-preview--master-static-host typst-preview--local-master))
       (typst-preview-mode 1))))
 
-(defun my-typst-preview-beside-source (fn &rest args)
-  "Call FN with ARGS in a window to the right, keeping point in the source."
-  (save-selected-window
-    (select-window (or (window-in-direction 'right) (split-window-right)))
-    (apply fn args)))
+(defun my-typst-preview-beside-source (fn browser &rest args)
+  "Call FN with BROWSER and ARGS, keeping point in the source.
+An xwidget preview reuses a web window, else splits the source window."
+  (if (not (equal browser "xwidget"))
+      (apply fn browser args)
+    (save-selected-window
+      (select-window
+       (or (seq-find (lambda (window)
+                       (eq (buffer-local-value 'major-mode (window-buffer window))
+                           'xwidget-webkit-mode))
+                     (window-list nil 'nomini))
+           (progn
+             (when-let* ((source (get-buffer-window)))
+               (select-window source))
+             (split-window-right))))
+      (apply fn browser args))))
+
+(defun my-typst-preview-forget-dead (&rest _)
+  "Drop preview masters whose tinymist process has exited."
+  ;; typst-preview would otherwise reuse them and their dead address.
+  (let ((deadp (lambda (master)
+                 (not (process-live-p
+                       (typst-preview--master-process master))))))
+    (setq typst-preview--active-masters
+          (seq-remove deadp typst-preview--active-masters))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (when (and (bound-and-true-p typst-preview--local-master)
+                   (funcall deadp typst-preview--local-master))
+          (remove-hook 'after-change-functions
+                       #'typst-preview--send-buffer-on-type t)
+          (kill-local-variable 'typst-preview--local-master))))))
 
 ;; typst-ts-mode gives newline comment-end syntax, so refill's backward skip
 ;; over whitespace stops short and the fill deletes a just-typed space.
@@ -987,16 +1078,25 @@ Count the lines covered by FOOTER as visible, so it does not flicker."
   (save-excursion
     (back-to-indentation)
     (unless (eolp)
-      (not (treesit-parent-until
-            (treesit-node-at (point) 'typst)
-            (lambda (node)
-              (pcase (treesit-node-type node)
-                ;; ERROR covers half-typed tables and calls.
-                ((or "heading" "item" "term" "comment" "ERROR") t)
-                ((or "code" "raw_blck")
-                 (not (eq (my-typst-block-type node) 'inline)))
-                ("math" (string-search "\n" (treesit-node-text node t)))))
-            t)))))
+      (let* ((bol (line-beginning-position))
+             (eol (line-end-position))
+             (stop (treesit-parent-until
+                    (treesit-node-at (point) 'typst)
+                    (lambda (node)
+                      (or
+                       ;; Inside a [block] with both brackets on other lines.
+                       (and (my-typst-bracketed-p node)
+                            (< (treesit-node-start node) bol)
+                            (> (treesit-node-end node) (1+ eol)))
+                       (pcase (treesit-node-type node)
+                         ;; ERROR covers half-typed tables and calls.
+                         ((or "heading" "item" "term" "comment" "ERROR") t)
+                         ((or "code" "raw_blck")
+                          (not (eq (my-typst-block-type node) 'inline)))
+                         ("math" (string-search
+                                  "\n" (treesit-node-text node t))))))
+                    t)))
+        (or (not stop) (my-typst-bracketed-p stop))))))
 
 (defun my-typst-refill-prose-only (fn pos &rest args)
   "Call FN at POS, in Typst buffers only on the prose lines around POS.

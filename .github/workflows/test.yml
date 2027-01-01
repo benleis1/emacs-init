@@ -39,4 +39,5 @@ jobs:
             -l tests/speedbar-config-tests.el \
             -l tests/defcustom-types-tests.el \
             -l tests/weather-tests.el \
+            -l tests/typst-config-tests.el \
             -f ert-run-tests-batch-and-exit

@@ -1518,3 +1518,26 @@ changes, which is why the refresh is deferred to a timer."
               (kill-buffer b))))
         (dolist (r roots)
           (delete-directory r t))))))
+
+;;; `consult-info' index hits
+
+(defvar my-consult-info--buffers)
+
+(ert-deftest my/test-consult-info-index-stays-in-its-manual ()
+  "An index entry is followed in its own manual, not the first that matches."
+  (skip-unless (fboundp 'my-consult-info--follow-index))
+  (let* ((node "\^_\nFile: x,  Node: Files,  Up: Top\n\nbody\n")
+         (make (lambda (manual text)
+                 (let ((buffer (generate-new-buffer (format " *%s*" manual))))
+                   (with-current-buffer buffer
+                     (insert text)
+                     (setq-local consult-info--manual (format "(%s)" manual)))
+                   buffer)))
+         (other (funcall make "emacs" node))
+         (own (funcall make "elisp" (concat "* file:  Files.  (line 2)\n" node)))
+         (my-consult-info--buffers (list other own)))
+    (unwind-protect
+        (should (eq (nth 4 (my-consult-info--follow-index
+                            (list nil 1 "(elisp)Index" 1 own)))
+                    own))
+      (mapc #'kill-buffer (list other own)))))

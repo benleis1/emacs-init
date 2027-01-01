@@ -1645,6 +1645,7 @@ block-list item (\"  - a\") under a bare \"tags:\" header line above it."
   :config
   (advice-add 'typst-preview--connect-browser :around
               #'my-typst-preview-beside-source)
+  (advice-add 'typst-preview-start :before #'my-typst-preview-forget-dead)
   ;; Jumps from a preview click arrive over a websocket, so pulsar misses them.
   (advice-add 'typst-preview--goto-file-position :after
               (lambda (&rest _) (pulsar-pulse-line))))
@@ -4428,16 +4429,19 @@ Return POSITION unchanged if it is not on a followable index entry."
                    with header = (format "^\^_\n.*Node:[ \t]*%s[,\t\n]" (regexp-quote target))
                    for tbuf in my-consult-info--buffers
                    thereis
-                   (with-current-buffer tbuf
-                     (save-excursion
-                       (save-restriction
-                         (widen)
-                         (goto-char (point-min))
-                         (when (let ((case-fold-search nil))
-                                 (re-search-forward header nil t))
-                           (goto-char (match-beginning 0))
-                           (forward-line line) ; also skips the ^_ separator
-                           (list nil (point) (concat manual target) (point) tbuf)))))))))
+                   (and
+                    (equal (buffer-local-value 'consult-info--manual tbuf) manual)
+                    (with-current-buffer tbuf
+                      (save-excursion
+                        (save-restriction
+                          (widen)
+                          (goto-char (point-min))
+                          (when (let ((case-fold-search nil))
+                                  (re-search-forward header nil t))
+                            (goto-char (match-beginning 0))
+                            (forward-line line) ; also skips the ^_ separator
+                            (list nil (point) (concat manual target) (point)
+                                  tbuf))))))))))
          position))
     (_ position)))
 

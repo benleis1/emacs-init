@@ -700,7 +700,8 @@ Only shown in the selected window."
     (when (and (mode-line-window-selected-p) (or waiting busy))
       (propertize (if waiting (my-modeline-keyboard-icon) (my-modeline--busy-frame-icon))
                   'local-map my-modeline-ghostel-waiting-map
-                  'help-echo (mapconcat
+                  'help-echo (propertize
+                              (mapconcat
 			      #'identity
 			      (delq nil
                                     (list (and waiting
@@ -714,6 +715,8 @@ Only shown in the selected window."
 					       (concat "Busy terminals" (unless waiting " (mouse-1: switch)") ":\n"
 						       (mapconcat #'buffer-name busy "\n")))))
 			      "\n\n")
+                              ;; Keep the message text verbatim.
+                              'help-echo-inhibit-substitution t)
                   'mouse-face 'mode-line-highlight))))
 
 ;; Redisplay doesn't happen when a terminal finishes in a hidden buffer, and the

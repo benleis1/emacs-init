@@ -415,3 +415,20 @@ Like ilist-plus, the window is marked `no-delete-other-windows'."
       (should-not (one-window-p))
       (my-modeline-toggle-window-maximized (modeline-test--click win-b))
       (should (window-live-p win-a)))))
+
+;;; `my-modeline-segment-ghostel-busy'
+
+(ert-deftest modeline-test/waiting-terminal-help-keeps-message-verbatim ()
+  (with-temp-buffer
+    (let ((terminal (current-buffer)))
+      (setq-local my-ghostel-input-needed "Run `ls' \\[find-file]")
+      (cl-letf (((symbol-function 'my-modeline--ghostel-buffers-where)
+                 (lambda (var)
+                   (and (eq var 'my-ghostel-input-needed) (list terminal))))
+                ((symbol-function 'mode-line-window-selected-p) #'always)
+                ((symbol-function 'my-modeline-keyboard-icon) (lambda () "k")))
+        (let ((help (get-text-property 0 'help-echo
+                                       (my-modeline-segment-ghostel-busy))))
+          (should (string-search "Run `ls' \\[find-file]" help))
+          (should (get-text-property 0 'help-echo-inhibit-substitution
+                                     help)))))))
