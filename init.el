@@ -2295,7 +2295,8 @@ dismissing the mode-line notice."
   :defer t
   ;; my-ghostel-dwim is defined in :config below, so :bind makes it an autoload
   ;; that loads ghostel on first use instead of a void/non-command symbol.
-  :bind (("C-c t" . my-ghostel-dwim))
+  :bind (("C-c t" . my-ghostel-dwim)
+	 ("C-c q" . my-ghostel-quake-dwim))
   :config
   ;; OSC 9 / OSC 777 notifications (e.g. Claude Code waiting on you) flag the
   ;; buffer as needing input until the next keystroke or command.
@@ -2492,6 +2493,15 @@ ARG is passed through to either command."
                                              '((category . comint)))))
             ((project-current nil) (my-ghostel-project arg))
             (t (ghostel arg)))))
+
+  (defun my-ghostel-quake-dwim (&optional arg)
+    "Like above but split first,
+ARG is passed through."
+    (interactive "P")
+    ;; check if we already are a terminal and skip splitting.
+    (unless (eq major-mode 'ghostel-mode)
+      (split-window))
+    (my-ghostel-dwim arg))
 
   (defun my-ghostel--project-terminals (root)
     "Return live ghostel buffers whose tab-plus project root is ROOT."
