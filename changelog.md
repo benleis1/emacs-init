@@ -133,3 +133,15 @@ mode glyph which I'm leveraging on the far left
 
 * Smaller items: windmove moved to C-S, profiling code moved from init.el to
   early-init.el,
+
+12/2026
+
+* Added typst-ts-mode support and wrappers around it similar to markdown-mode that may it much more
+  WYSIWYG.
+* Weather Dashboard
+* window maximizing toggle from modeline
+* deeper ghostel integration with project 
+* More turbo-menus work. Further redesign of the menu trees especially around bookmark, registers
+  search and refill mode.
+  * Tests have moved to the tests subdir.
+  * install.sh does a final byte compile.
