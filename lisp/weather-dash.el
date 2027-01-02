@@ -231,6 +231,11 @@ REPORTS are the hourly reports; AIR and SUNSHINE are tables by hour."
   :type '(cons color color)
   :group 'applications)
 
+(defcustom my-weather-humidity-colors '("#b68a14" . "#3cb371")
+  "Gradient of the rainfall graph's bars, as (BOTTOM . TOP) colors."
+  :type '(cons color color)
+  :group 'applications)
+
 (defface my-weather-sun
   '((t :foreground "goldenrod"))
   "Sunshine bars in the sun graph."
@@ -253,11 +258,6 @@ Each element is (FAHRENHEIT . COLOR)."
   '((((background dark)) :foreground "white")
     (t :foreground "black"))
   "Average maximum and minimum lines in the temperature graph."
-  :group 'applications)
-
-(defface my-weather-humidity
-  '((t :foreground "medium sea green"))
-  "Range bars in the humidity graph."
   :group 'applications)
 
 (defcustom my-weather-pressure-colors
@@ -531,6 +531,10 @@ Average what each of VALUES returns for the days and format with FORMATTER."
   (list (cons 0 (car my-weather-rain-colors))
         (cons high (cdr my-weather-rain-colors))))
 
+(defun my-weather--humidity-paint (high)
+  (list (cons 0 (car my-weather-humidity-colors))
+        (cons high (cdr my-weather-humidity-colors))))
+
 (defun my-weather--temperature-paint (&optional _high)
   (my-weather--stops my-weather-temperature-colors #'my-weather--degrees))
 
@@ -593,10 +597,11 @@ Average what each of VALUES returns for the days and format with FORMATTER."
      :title ,(lambda () "relative humidity (%)")
      :stats my-weather--day-humidity
      :hour-title "Humidity"
+     :graph my-weather--humidity-graph
      :hour my-weather--report-humidity
      :format my-weather--percent
      :axis my-weather--whole
-     :paint ,(lambda (_) 'my-weather-humidity))
+     :paint my-weather--humidity-paint)
     (pressure
      :title ,(lambda ()
                (format "sea-level pressure (%s)"
@@ -949,12 +954,26 @@ LABEL and LEVELS are as for `my-weather--chart'."
   "Return a bar from zero for each positive one of VALUES, else nil."
   (mapcar (lambda (value) (and (> value 0) (cons 0 value))) values))
 
-(defun my-weather--rain-graph (size)
-  (let* ((values (mapcar #'my-weather--inches my-weather--days))
+;; Hourly graphs share one function; daily ones differ in shape by mode.
+;; Rain and humidity are both daily bars from zero, so they share this.
+(defun my-weather--bar-graph (size value label paint)
+  "Return a chart of SIZE with a bar from zero for each day's VALUE.
+LABEL formats the axis and PAINT takes the highest value."
+  (let* ((values (mapcar value my-weather--days))
          (high (apply #'max 0.01 values)))
-    (my-weather--chart size 0 high #'my-weather--number
+    (my-weather--chart size 0 high label
                        (my-weather--from-zero values)
-                       (my-weather--rain-paint high))))
+                       (funcall paint high))))
+
+(defun my-weather--rain-graph (size)
+  (my-weather--bar-graph size #'my-weather--inches
+                         #'my-weather--number #'my-weather--rain-paint))
+
+(defun my-weather--humidity-graph (size)
+  (my-weather--bar-graph size
+                         (lambda (day)
+                           (or (car (my-weather--day-humidity day)) 0))
+                         #'my-weather--whole #'my-weather--humidity-paint))
 
 (defun my-weather--sun-graph (size)
   (let* ((hours (lambda (field)
@@ -2075,52 +2094,52 @@ Data already shown stays if the fetch fails."
                 (last (my-weather--day-date (car (last entries))))
                 (show (my-weather--guard
                        (lambda (sun sunshine air air-hours)
-                        (my-weather--update
-                         buffer request
-                         (lambda ()
-                           (dolist (day entries)
-                             (setf (my-weather--day-air day)
-                                   (gethash (my-weather--day-date day) air)))
-                           (seq-mapn
-                            (lambda (day sun)
-                              (pcase-let ((`(,rise ,set ,daylight ,sunshine) sun))
-                                (setf (my-weather--day-sunrise day) rise
-                                      (my-weather--day-sunset day) set
-                                      (my-weather--day-daylight day) daylight
-                                      (my-weather--day-sunshine day) sunshine)))
-                            entries sun)
-                           (setq my-weather-station station
-                                 my-weather-timezone timezone
-                                 my-weather--name name
-                                 my-weather--days entries
-                                 my-weather--hours
-                                 (my-weather--day-hours
-                                  reports last
-                                  (string-to-number
-                                   (format-time-string "%H" nil timezone))
-                                  air-hours sunshine)
-                                 my-weather--location location
-                                 my-weather--observation
-                                 (and (consp (car replies)) (car replies))
-                                 my-weather--forecast
-                                 (and (consp (cadr replies)) (cadr replies))
-                                 my-weather--satellite nil
-                                 my-weather--air-map nil
-                                 my-weather--radar nil
-                                 my-weather--temperature-map nil
-                                 my-weather--moisture-map nil
-                                 my-weather--selected (1- (length entries)))
-                           (my-weather--render)
-                           (when (eq my-weather--mode 'current)
-                             ;; Refetch what failed or has the wrong units.
-                             (my-weather--fetch-current
-                              (and replies
-                                   (eq units my-weather-units)
-                                   (not (seq-some #'stringp replies)))))
-                           ;; Leave any error reported meanwhile on screen.
-                           (when (string-prefix-p "Fetching weather"
-                                                  (or (current-message) ""))
-                             (message nil)))))
+                         (my-weather--update
+                          buffer request
+                          (lambda ()
+                            (dolist (day entries)
+                              (setf (my-weather--day-air day)
+                                    (gethash (my-weather--day-date day) air)))
+                            (seq-mapn
+                             (lambda (day sun)
+                               (pcase-let ((`(,rise ,set ,daylight ,sunshine) sun))
+                                 (setf (my-weather--day-sunrise day) rise
+                                       (my-weather--day-sunset day) set
+                                       (my-weather--day-daylight day) daylight
+                                       (my-weather--day-sunshine day) sunshine)))
+                             entries sun)
+                            (setq my-weather-station station
+                                  my-weather-timezone timezone
+                                  my-weather--name name
+                                  my-weather--days entries
+                                  my-weather--hours
+                                  (my-weather--day-hours
+                                   reports last
+                                   (string-to-number
+                                    (format-time-string "%H" nil timezone))
+                                   air-hours sunshine)
+                                  my-weather--location location
+                                  my-weather--observation
+                                  (and (consp (car replies)) (car replies))
+                                  my-weather--forecast
+                                  (and (consp (cadr replies)) (cadr replies))
+                                  my-weather--satellite nil
+                                  my-weather--air-map nil
+                                  my-weather--radar nil
+                                  my-weather--temperature-map nil
+                                  my-weather--moisture-map nil
+                                  my-weather--selected (1- (length entries)))
+                            (my-weather--render)
+                            (when (eq my-weather--mode 'current)
+                              ;; Refetch what failed or has the wrong units.
+                              (my-weather--fetch-current
+                               (and replies
+                                    (eq units my-weather-units)
+                                    (not (seq-some #'stringp replies)))))
+                            ;; Leave any error reported meanwhile on screen.
+                            (when (string-prefix-p "Fetching weather"
+                                                   (or (current-message) ""))
+                              (message nil)))))
                        fail))
                 (with-air
                  (lambda (sun sunshine)
